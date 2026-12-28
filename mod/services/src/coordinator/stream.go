@@ -6,6 +6,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // Sink writes one discovery stream to its consumer. Each call blocks until the
@@ -113,7 +114,7 @@ func (st *Stream) retag(k offeringKey) {
 // dropped, and a shown offering is removed.
 func (st *Stream) hide(k offeringKey) {
 	st.retract(k, services.CauseHidden)
-	wake(st.wake)
+	sig.Notify(st.wake)
 }
 
 // Contributions lists the swarm members carrying this discovery, in request
@@ -156,7 +157,7 @@ func (st *Stream) offer(k offeringKey, u *services.Update) {
 	} else {
 		st.dropUnsent(k)
 	}
-	wake(st.wake)
+	sig.Notify(st.wake)
 }
 
 // dropUnsent removes an unsent view, so the boundary no longer waits for it.
@@ -212,7 +213,7 @@ func (st *Stream) retractBinding(b *Binding) {
 		}
 		st.retract(keyOf(b.provider, name), services.CauseBindingClosed)
 	}
-	wake(st.wake)
+	sig.Notify(st.wake)
 }
 
 // retract drops any unsent view of k and queues a removal with cause when the
@@ -261,5 +262,5 @@ func (st *Stream) closeLocked() {
 	st.unsent = map[offeringKey]*services.Update{}
 	st.sendOrder = nil
 	close(st.done)
-	wake(st.wake)
+	sig.Notify(st.wake)
 }

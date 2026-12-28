@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/mod/services/src/coordinator"
 )
 
@@ -107,10 +108,7 @@ func (w *authorityWatch) scheduleAll() {
 
 // signal wakes the re-check goroutine without blocking. The caller holds mu.
 func (w *authorityWatch) signal() {
-	select {
-	case w.wake <- struct{}{}:
-	default:
-	}
+	sig.Notify(w.wake)
 }
 
 // take returns the identities waiting for a re-check and clears the queue.

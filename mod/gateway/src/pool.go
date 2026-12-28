@@ -135,10 +135,10 @@ func (p *ConnPool) addIdleConn(conn exonet.Conn) {
 
 		select {
 		case <-idleConn.Confirmed():
-			signal(p.confirmCh)
+			sig.Notify(p.confirmCh)
 		default:
 			p.conns.Remove(idleConn)
-			signal(p.rejectCh)
+			sig.Notify(p.rejectCh)
 			return
 		}
 
@@ -164,13 +164,5 @@ func (p *ConnPool) addIdleConn(conn exonet.Conn) {
 }
 
 func (p *ConnPool) notify() {
-	signal(p.refillCh)
-}
-
-// signal sends to a buffered channel without blocking; a pending signal absorbs the send.
-func signal(ch chan struct{}) {
-	select {
-	case ch <- struct{}{}:
-	default:
-	}
+	sig.Notify(p.refillCh)
 }

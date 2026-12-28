@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // waiters is the set of parked waits, keyed by the identity whose mailbox each
@@ -66,10 +67,7 @@ func (w *waiters) wake(owner *astral.Identity) {
 	defer w.mu.Unlock()
 
 	for ch := range w.m[owner.String()] {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
+		sig.Notify(ch)
 	}
 }
 

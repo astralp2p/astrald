@@ -47,10 +47,7 @@ func (r *swarmReactors) attach(name string, sr user.SwarmReactor) {
 // poke asks for a pass and never blocks. Pokes before the next pass
 // coalesce into one.
 func (r *swarmReactors) poke() {
-	select {
-	case r.wake <- struct{}{}:
-	default:
-	}
+	sig.Notify(r.wake)
 }
 
 // run passes every reactor over view, adds their entries with add, and

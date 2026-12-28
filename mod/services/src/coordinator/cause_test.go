@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // Spec: .ai/system/protocols/services/types/services.removed.md#cause
@@ -96,7 +97,7 @@ func retractTwice(e *env, st *Stream, k offeringKey) {
 	defer e.c.mu.Unlock()
 	st.retract(k, services.CauseHidden)
 	st.retract(k, services.CauseMemberLost)
-	wake(st.wake)
+	sig.Notify(st.wake)
 }
 
 // A key retracted twice before the writer runs keeps its first cause.

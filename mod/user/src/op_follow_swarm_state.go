@@ -52,12 +52,8 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 	// why: a follow stream has no end of its own, so it ends when the caller
 	// closes the channel.
 	go func() {
-		for {
-			if _, err := ch.Receive(); err != nil {
-				cancel()
-				return
-			}
-		}
+		ch.Drain()
+		cancel()
 	}()
 
 	app := &appStream{mod: mod, caller: q.Caller(), waiting: map[astral.ObjectID][]*astral.ObjectID{}}

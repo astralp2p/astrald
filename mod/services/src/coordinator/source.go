@@ -3,6 +3,7 @@ package coordinator
 import (
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // Binding is one provider lifetime: an app's advertise binding or a native
@@ -103,7 +104,7 @@ func (b *Binding) schedule(sl *askSlot) {
 	req.timer = b.c.cfg.Clock.AfterFunc(b.c.cfg.RequestTimeout, func() { b.requestExpired(req) })
 
 	b.sendQueue = append(b.sendQueue, &services.Ask{RequestID: req.id, CallerID: sl.caller, Service: astral.String8(service)})
-	wake(b.sendWake)
+	sig.Notify(b.sendWake)
 }
 
 // owe queues a re-evaluation of service. A re-evaluation that anything other
@@ -266,12 +267,5 @@ func failAll(list []*evaluation) {
 func endAll(list []*evaluation) {
 	for _, o := range append([]*evaluation(nil), list...) {
 		o.end()
-	}
-}
-
-func wake(ch chan struct{}) {
-	select {
-	case ch <- struct{}{}:
-	default:
 	}
 }

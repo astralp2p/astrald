@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // The node re-checks an open follow when its caller's authority changes and
@@ -27,7 +28,7 @@ func (c *Coordinator) SetFilter(st *Stream, f *Visibility, notGranted *services.
 	st.filter = f
 	if notGranted != nil {
 		st.unsentNotGranted = notGranted
-		wake(st.wake)
+		sig.Notify(st.wake)
 	}
 	for name, bindings := range c.byName {
 		if !st.requests(name) {
@@ -149,5 +150,5 @@ func (r *Contribution) sweepStaleLocked() {
 		r.st.retract(k, services.CauseMemberRemoved)
 	}
 	r.stale = nil
-	wake(r.st.wake)
+	sig.Notify(r.st.wake)
 }
