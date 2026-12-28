@@ -40,6 +40,11 @@ func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.Authorizable
 	return a.verdict
 }
 
+// SignedContracts answers a store that holds no contract.
+func (a *recordingAuth) SignedContracts() authmod.ContractQueryBuilder {
+	return (&indexAuth{}).SignedContracts()
+}
+
 func (a *recordingAuth) recorded() []authapi.Authorizable {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -117,8 +122,8 @@ func route(t *testing.T, fn any, caller *astral.Identity, queryString string, w 
 	return err
 }
 
-// swarmModule is claimedModule with the two dependencies the swarm ops reach
-// before they authorize, ready as Run leaves it. Every other field stays the
+// swarmModule is claimedModule with what the swarm ops reach before they
+// refuse a caller, ready as Run leaves it. Every other field stays the
 // zero value, so an op that got past its authorization check panics on a nil
 // field — "performs no work" is enforced by construction as well as by the
 // byte count.
@@ -127,6 +132,7 @@ func swarmModule(t *testing.T, authority authmod.Module, userID *astral.Identity
 
 	mod := claimedModule(t, userID)
 	mod.Deps = Deps{Auth: authority, Dir: &resolvingDir{id: userID}, Apphost: &tokenIssuer{state: user.StateClaimed}, Sys: &tokenIssuer{state: user.StateClaimed}}
+	mod.node = &identityNode{id: astral.GenerateIdentity()}
 	mod.ready = make(chan struct{})
 	close(mod.ready)
 
