@@ -3,7 +3,9 @@ package apphost
 import (
 	"time"
 
+	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/mod/apphost"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -51,6 +53,9 @@ func (db *DB) FindAccessToken(token string) (at *dbAccessToken, err error) {
 
 // DeleteAccessToken removes an access token so it no longer authenticates.
 // Returns gorm.ErrRecordNotFound when no row matches.
+//
+// note: it records no deletion. Prepare replaces the tokens of the config with
+// it, which revokes none.
 func (db *DB) DeleteAccessToken(token string) error {
 	tx := db.
 		Where("token = ?", token).
@@ -62,6 +67,59 @@ func (db *DB) DeleteAccessToken(token string) error {
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+// RevokeAccessToken deletes token as DeleteAccessToken does, and records the
+// deletion for its identity, so CreateRegistrationToken refuses the identity.
+// It drops the records older than a registration request stays open.
+//
+// why drop them: a nonce re-attaches to a request until the request's Timeout,
+// at most userapi.RequestTimeout after it was filed, and the app and its tokens
+// are younger than the request.
+func (db *DB) RevokeAccessToken(token string) error {
+	return db.Transaction(func(gtx *gorm.DB) error {
+		tx, now := &DB{gtx}, time.Now().UTC()
+
+		var row dbAccessToken
+		if err := tx.Where("token = ?", token).First(&row).Error; err != nil {
+			return err
+		}
+		if err := tx.DeleteAccessToken(token); err != nil {
+			return err
+		}
+		if err := tx.Where("deleted_at < ?", now.Add(-userapi.RequestTimeout)).Delete(&dbTokenDeletion{}).Error; err != nil {
+			return err
+		}
+		return tx.Save(&dbTokenDeletion{Identity: row.Identity, DeletedAt: now}).Error
+	})
+}
+
+// CreateRegistrationToken creates an access token of app as CreateAccessToken
+// does, and returns apphost.ErrRegistrationDeclined, with no token created,
+// once a token of app was revoked.
+//
+// why the token before the check: the insert takes the write lock of the
+// database, so no RevokeAccessToken commits between the check and the commit.
+func (db *DB) CreateRegistrationToken(app *astral.Identity, d astral.Duration) (token *dbAccessToken, err error) {
+	err = db.Transaction(func(gtx *gorm.DB) error {
+		tx := &DB{gtx}
+		if token, err = tx.CreateAccessToken(app, d); err != nil {
+			return err
+		}
+
+		var revoked int64
+		if err := tx.Model(&dbTokenDeletion{}).Where("identity = ?", app).Count(&revoked).Error; err != nil {
+			return err
+		}
+		if revoked > 0 {
+			return apphost.ErrRegistrationDeclined
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return token, nil
 }
 
 // DeleteAccessTokens removes every access token row issued for identity,

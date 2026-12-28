@@ -63,7 +63,7 @@ func TestLoadBuildsTheModuleFromDefaultsAndMigrates(t *testing.T) {
 		t.Errorf("config = %+v; want the resolved defaults %+v", mod.config, want.config)
 	}
 
-	for _, table := range []any{&dbAccessToken{}, &dbObjectHold{}} {
+	for _, table := range []any{&dbAccessToken{}, &dbObjectHold{}, &dbTokenDeletion{}} {
 		if !gdb.Migrator().HasTable(table) {
 			t.Errorf("table of %T missing after Load", table)
 		}

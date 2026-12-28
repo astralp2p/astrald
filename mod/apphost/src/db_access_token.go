@@ -1,9 +1,11 @@
 package apphost
 
 import (
+	"time"
+
+	apphostapi "github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/mod/apphost"
-	"time"
 )
 
 type dbAccessToken struct {
@@ -14,4 +16,13 @@ type dbAccessToken struct {
 
 func (dbAccessToken) TableName() string {
 	return apphost.DBPrefix + "access_tokens"
+}
+
+// accessToken is the access token the row stores.
+func (t *dbAccessToken) accessToken() *apphostapi.AccessToken {
+	return &apphostapi.AccessToken{
+		Identity:  t.Identity,
+		Token:     astral.String8(t.Token),
+		ExpiresAt: astral.Time(t.ExpiresAt),
+	}
 }
