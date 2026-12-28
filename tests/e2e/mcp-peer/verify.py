@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Oracle: a peer node reads an agent's declared tool as the agent's.
 
-The controls come first. node1 asked node2 nodes.links and user.info as itself
-and both answered; without that, a refusal below says nothing about which caller
+The controls come first. node1 asked node2 nodes.links and user.list_siblings
+as itself and both answered; without that, a refusal below says nothing about which caller
 node2 read. The hosted identity contracts come next: node2 admits a relay query
 naming the agent only under the agent's, so it must name node1 as the agent's
 host, and node1 routes a query naming the app only through the app's, so it
@@ -32,9 +32,9 @@ def check_controls(facts):
     assert facts["control_links"] >= 1, (
         "node2 answered node1 no link over nodes.links — the refusal below is "
         "not evidence about the agent, because the op does not answer node1")
-    assert facts["control_info"], (
-        "node2 answered node1 no contract over user.info — the refusal below is "
-        "not evidence about the agent, because the op does not answer node1")
+    assert facts["control_siblings"], (
+        "node2 answered node1 no sibling over user.list_siblings — the refusal "
+        "below is not evidence about the agent, because the op does not answer node1")
     assert facts["node1"] in facts["hosts"], (
         f"node2 named {facts['hosts']!r} as the agent's hosts, not node1 — "
         "node2 never synced the agent's hosted identity contract from node1's swarm "
@@ -68,7 +68,7 @@ def check_app(facts):
 
 
 def check_ops(facts):
-    for path in ("nodes.links", "user.info"):
+    for path in ("nodes.links", "user.list_siblings"):
         c = facts["calls"][path]
         assert c["answered"], (
             f"{path} failed for the agent with {c['detail']} — no op answered, "
@@ -90,8 +90,8 @@ def main():
     check_tools(facts)
     check_app(facts)
     check_ops(facts)
-    print(f"oracle: node2 answered node1 nodes.links and user.info, read the "
-          f"agent {facts['agent'][:16]}… as the caller of its app, and refused "
+    print(f"oracle: node2 answered node1 nodes.links and user.list_siblings, "
+          f"read the agent {facts['agent'][:16]}… as the caller of its app, and refused "
           "both ops to the agent")
 
 
