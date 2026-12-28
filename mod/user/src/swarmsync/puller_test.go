@@ -588,14 +588,21 @@ func TestPullHoldsAtMostMaxPendingNotYetEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	retried := 0
+	// note: an entry held is added at each Read that moves Head, and one that is
+	// not is read once more, at the end of the snapshot.
+	held := 0
+	asked := map[astral.ObjectID]int{}
 	for _, obj := range orphans {
-		if set.addsOf(idOf(t, obj)) > 1 {
-			retried++
+		id := idOf(t, obj)
+		if asked[id] = peer.asked(id); asked[id] > 2 {
+			t.Fatalf("a not-yet entry was asked %v times; want at most 2", asked[id])
+		}
+		if set.addsOf(id) > asked[id] {
+			held++
 		}
 	}
-	if retried > maxPending {
-		t.Fatalf("%v not-yet entries were added again; want at most %v held", retried, maxPending)
+	if held > maxPending {
+		t.Fatalf("%v not-yet entries were added again unread; want at most %v held", held, maxPending)
 	}
 	if n, limit := len(set.adds), len(peer.order)+maxPending*peer.readCount(); n > limit {
 		t.Fatalf("Add ran %v times; want at most %v, one per entry plus %v per Read", n, limit, maxPending)
@@ -608,8 +615,8 @@ func TestPullHoldsAtMostMaxPendingNotYetEntries(t *testing.T) {
 	}
 	for _, obj := range orphans {
 		id := idOf(t, obj)
-		if n := peer.asked(id); n != 2 || !set.has(&id) {
-			t.Fatalf("after Head moved a not-yet entry was asked %v times, held %v; want asked twice and held", n, set.has(&id))
+		if n := peer.asked(id) - asked[id]; n != 1 || !set.has(&id) {
+			t.Fatalf("after Head moved a not-yet entry was asked %v times, held %v; want asked once and held", n, set.has(&id))
 		}
 	}
 }
@@ -691,6 +698,104 @@ func TestNotYetEntryOverMaxPendingRefetchedWhileTheFollowStaysOpen(t *testing.T)
 		t.Fatalf("Pull returned %v while the follow stays open", err)
 	default:
 	}
+}
+
+// restOn makes set refuse each entry of anchors as not yet until it holds the
+// anchor the map names.
+func restOn(set *localSet, anchors map[astral.ObjectID]astral.ObjectID) {
+	set.refuse = func(id astral.ObjectID) error {
+		if anchor, ok := anchors[id]; ok && !set.held[anchor] {
+			return fmt.Errorf("anchor missing: %w", ErrNotYet)
+		}
+		return nil
+	}
+}
+
+// requireHeldWhileOpen opens a follow of peer that lists its entries, ends the
+// snapshot and stays open, and requires that set then holds every entry.
+func requireHeldWhileOpen(t *testing.T, p *Puller, set *localSet, peer *remotePeer) {
+	t.Helper()
+	peer.stream = make(chan *user.SwarmStateRef, len(peer.order)+1)
+	for _, id := range peer.order {
+		peer.stream <- peer.refOf(id)
+	}
+	peer.stream <- nil
+	ctx, cancel := newContext(t).WithCancel()
+	done := make(chan error, 1)
+	go func() { done <- p.Pull(ctx, peer.identity) }()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	for deadline := time.Now().Add(testTimeout); ; time.Sleep(10 * time.Millisecond) {
+		missing := slices.DeleteFunc(slices.Clone(peer.order), func(id *astral.ObjectID) bool { return set.has(id) })
+		if len(missing) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%v of %v entries are not added while the follow stays open", len(missing), len(peer.order))
+		}
+	}
+}
+
+// TestEntryLeftNotYetByAnEndedPullIsAddedByTheNext: a pull that ended before
+// the anchor of an entry leaves it refused; the next pull lists it before its
+// anchor and adds both.
+func TestEntryLeftNotYetByAnEndedPullIsAddedByTheNext(t *testing.T) {
+	entry, anchor := testEntry(0), testEntry(1)
+	set := newLocalSet()
+	restOn(set, map[astral.ObjectID]astral.ObjectID{idOf(t, entry): idOf(t, anchor)})
+	peer := newRemotePeer(t, entry, anchor)
+	p := newPuller(set, newStepClock(), peer)
+
+	all := peer.order
+	peer.order = all[:1]
+	if err := p.Pull(newContext(t), peer.identity); err != nil {
+		t.Fatal(err)
+	}
+	peer.order = all
+	requireHeldWhileOpen(t, p, set, peer)
+}
+
+// TestAnchorBehindAFullPendingIsAdded: maxPending entries wait for an anchor
+// that itself waits for a later one, so it finds no room beside them.
+func TestAnchorBehindAFullPendingIsAdded(t *testing.T) {
+	first, second := testEntry(-1), testEntry(-2)
+	anchors := map[astral.ObjectID]astral.ObjectID{idOf(t, second): idOf(t, first)}
+	waiting := entries(0, maxPending+44)
+	for _, obj := range waiting {
+		anchors[idOf(t, obj)] = idOf(t, second)
+	}
+	set := newLocalSet()
+	restOn(set, anchors)
+	peer := newRemotePeer(t, append(waiting, second, first)...)
+	requireHeldWhileOpen(t, newPuller(set, newStepClock(), peer), set, peer)
+}
+
+// TestAnchorAddedByAnotherPullAdmitsAPendingEntry: the anchor of a pending
+// entry enters the local set by another way, so this pull reads nothing after
+// it.
+func TestAnchorAddedByAnotherPullAdmitsAPendingEntry(t *testing.T) {
+	entry, anchor := testEntry(0), testEntry(1)
+	set := newLocalSet()
+	restOn(set, map[astral.ObjectID]astral.ObjectID{idOf(t, entry): idOf(t, anchor)})
+	peer := newRemotePeer(t, entry, anchor)
+	p := newPuller(set, newStepClock(), peer)
+	read := p.Read
+	p.Has = func(id *astral.ObjectID) bool {
+		if id.IsEqual(peer.order[1]) {
+			set.put(t, anchor)
+		}
+		return set.has(id)
+	}
+	p.Read = func(ctx *astral.Context, from *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
+		if ref.ID.IsEqual(peer.order[1]) {
+			t.Error("the pull read the anchor")
+		}
+		return read(ctx, from, ref)
+	}
+	requireHeldWhileOpen(t, p, set, peer)
 }
 
 // TestPullReturnsTheErrorTheStreamEndedWith: a caller decides on a reopen by

@@ -1,9 +1,11 @@
 package user_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
@@ -27,7 +29,15 @@ func followFiles(t *testing.T, ctx *astral.Context, from, to *nodetest.Node, mor
 	t.Helper()
 	f := &peerFollow{t: t, ctx: ctx, refs: make(chan *user.SwarmStateRef), end: make(chan error, 1)}
 	mod := from.Modules().Find("user").(*usersrc.Module)
-	go func() { f.end <- mod.FollowSwarmStateForTest(ctx, to.Identity(), f.refs, more...) }()
+	go func() {
+		// note: a loaded machine can miss the time limit of the evaluator, which
+		// refuses the opening or a listing, before any ref.
+		err := mod.FollowSwarmStateForTest(ctx, to.Identity(), f.refs, more...)
+		for errors.Is(err, auth.ErrNotPermitted) && ctx.Err() == nil {
+			err = mod.FollowSwarmStateForTest(ctx, to.Identity(), f.refs, more...)
+		}
+		f.end <- err
+	}()
 	return f
 }
 
@@ -45,13 +55,12 @@ func (f *peerFollow) next() *user.SwarmStateRef {
 	return nil
 }
 
-// snapshot returns the sorted IDs of the refs before the nil ref.
+// snapshot returns the IDs of the refs before the nil ref, in their order.
 func (f *peerFollow) snapshot() (ids []string) {
 	f.t.Helper()
 	for ref := f.next(); ref != nil; ref = f.next() {
 		ids = append(ids, ref.ID.String())
 	}
-	slices.Sort(ids)
 	return ids
 }
 
@@ -87,14 +96,20 @@ func joinedPair(t *testing.T, config nodetest.Config) (a, b *nodetest.Node) {
 }
 
 // TestFollowListsEntriesThenStreamsNewOnes: a member follows the files of a
-// peer: a ref for each entry, the end of the snapshot, then a ref for each new
-// entry. It gets no ref for a file whose name is not the ID of its content.
+// peer: a ref for each entry in the order the peer added them, the end of the
+// snapshot, then a ref for each new entry. It gets no ref for a file whose name is not the ID of its content.
 func TestFollowListsEntriesThenStreamsNewOnes(t *testing.T) {
 	a, b := joinedPair(t, nodetest.Config{"user": "", "apphost": ""})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	store, files := swarmStoreOf(t, a), swarmFilesOf(t, a)
-	want := sortedIDs(store)
+	for range 5 {
+		addEntry(t, ctx, store, requestOfNode(t, ctx, a))
+	}
+	var want []string
+	for _, id := range usersrc.SwarmIDsForTest(store) {
+		want = append(want, id.String())
+	}
 	kind := (&user.SignedContractRequest{}).ObjectType()
 	plant := func(name string) {
 		t.Helper()
@@ -116,6 +131,28 @@ func TestFollowListsEntriesThenStreamsNewOnes(t *testing.T) {
 	id := addEntry(t, ctx, store, entry)
 	if ref := f.next(); ref == nil || !ref.ID.IsEqual(id) || string(ref.Kind) != entry.ObjectType() {
 		t.Fatalf("the live ref = %v; want %v of %v", ref, id, entry.ObjectType())
+	}
+}
+
+// TestFollowEndsAtTooManyFiles: a listing ends once the peer sends more files
+// than the follow may take, whatever they are named.
+func TestFollowEndsAtTooManyFiles(t *testing.T) {
+	a, b := joinedPair(t, nodetest.Config{"user": "", "apphost": ""})
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	const kind = "mod.test.many"
+	for _, name := range []string{"one", "two", "three"} {
+		if _, err := swarmFilesOf(t, a).Write(ctx, kind+"/"+name, []byte(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mod := b.Modules().Find("user").(*usersrc.Module)
+	if err := mod.ListSwarmFolderForTest(ctx, a.Identity(), kind, 3); err != nil {
+		t.Errorf("a listing of 3 files with room for 3 = %v", err)
+	}
+	if err := mod.ListSwarmFolderForTest(ctx, a.Identity(), kind, 2); !errors.Is(err, usersrc.ErrTooManyFilesForTest) {
+		t.Errorf("a listing of 3 files with room for 2 = %v; want %v", err, usersrc.ErrTooManyFilesForTest)
 	}
 }
 
@@ -141,6 +178,7 @@ func TestFollowMissesNoEntryWrittenWhileItOpens(t *testing.T) {
 				id, err := store.Add(ctx, entry)
 				if err != nil {
 					t.Errorf("Add: %v", err)
+					id = &astral.ObjectID{}
 				}
 				added <- id.String()
 			}

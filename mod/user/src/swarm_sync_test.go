@@ -408,8 +408,8 @@ func TestFollowReopensWithBackoffAfterLinkDrop(t *testing.T) {
 }
 
 // TestPeerThatKeepsRefusingFollowIsLeftUntilNextLinkUp: a linked node this node
-// does not hold as a member, and that refuses each follow, is asked again after
-// each wait up to swarmRefusedMax; then the next link-up asks it again.
+// does not hold as a member, and that refuses each follow, is asked
+// maxSwarmRefusals times; then the next link-up asks it again.
 func TestPeerThatKeepsRefusingFollowIsLeftUntilNextLinkUp(t *testing.T) {
 	f := newSwarmSyncFixture(t)
 	p := f.linkedPeer(t)
@@ -418,10 +418,8 @@ func TestPeerThatKeepsRefusingFollowIsLeftUntilNextLinkUp(t *testing.T) {
 
 	f.linkUp(t, p)
 	p.requireOpened(t)
-	for want := swarmRetryFirst; want <= swarmRefusedMax; want = nextSwarmRetry(want) {
-		if got := f.clock.wait(t); got != want {
-			t.Fatalf("waited %v before the reopen; want %v", got, want)
-		}
+	for range maxSwarmRefusals - 1 {
+		f.clock.wait(t)
 		f.clock.step(t)
 		p.requireOpened(t)
 	}

@@ -28,12 +28,9 @@ const (
 	swarmRetryMax   = time.Minute
 )
 
-// swarmRefusedMax is the longest wait before a follow that a node this node does
-// not know as a member refused reopens.
-//
-// why so short: the wait also delays the follow that starts once this node
-// learns the membership of the peer.
-const swarmRefusedMax = 2 * time.Second
+// maxSwarmRefusals is how many refusals in a row, by a node this node does not
+// know as a member, end the reopening of a follow.
+const maxSwarmRefusals = 3
 
 // swarmRescanWait is the wait between a report of a changed file and the
 // rescan, so the changes of a burst share one.
@@ -141,10 +138,14 @@ func (mod *Module) rescanSwarmState(ctx *astral.Context) {
 // why the reset: a follow that stayed open longer than swarmRetryMax was
 // healthy, so its end starts the backoff anew.
 func (mod *Module) followPeer(peer *astral.Identity) {
-	delay := swarmRetryFirst
+	delay, refusals := swarmRetryFirst, 0
 	for mod.shouldFollow(peer) {
 		opened := mod.now()
-		if !mod.shouldReopen(peer, mod.swarmPuller.Pull(mod.ctx, peer), delay) {
+		err := mod.swarmPuller.Pull(mod.ctx, peer)
+		if refusals++; !errors.Is(err, auth.ErrNotPermitted) {
+			refusals = 0
+		}
+		if !mod.shouldReopen(peer, err, refusals) {
 			return
 		}
 		if mod.now().Sub(opened) > swarmRetryMax {
@@ -172,10 +173,10 @@ func (mod *Module) shouldFollow(peer *astral.Identity) bool {
 }
 
 // shouldReopen reports whether a follow of peer that ended with err reopens
-// after delay.
+// after the peer refused the last refusals follows.
 //
-// why a refusal by a node that is not a member reopens up to swarmRefusedMax: a
-// member this node does not know yet refuses until its set is loaded. A linked
+// why a refusal by a node that is not a member reopens maxSwarmRefusals-1 times:
+// a member this node does not know yet refuses until its set is loaded. A linked
 // node of another swarm refuses every time; the next link-up or member join asks
 // it again.
 // why a member's refusal reopens: a member refuses until it learns the
@@ -184,9 +185,9 @@ func (mod *Module) shouldFollow(peer *astral.Identity) bool {
 // it cannot reach and for a remote timeout too, and the backoff keeps a peer
 // that rejects every follow to one query a minute.
 // why not on a full store: the set only grows, so every later entry fails too.
-func (mod *Module) shouldReopen(peer *astral.Identity, err error, delay time.Duration) bool {
+func (mod *Module) shouldReopen(peer *astral.Identity, err error, refusals int) bool {
 	switch {
-	case errors.Is(err, auth.ErrNotPermitted) && delay > swarmRefusedMax && !mod.IsSwarmMember(peer):
+	case errors.Is(err, auth.ErrNotPermitted) && refusals >= maxSwarmRefusals && !mod.IsSwarmMember(peer):
 		mod.log.Logv(1, "%v refused to share its swarm state: %v", peer, err)
 		return false
 	case errors.Is(err, swarmstate.ErrFull):

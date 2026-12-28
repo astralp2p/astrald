@@ -91,7 +91,7 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 
 	refs, streamErr := p.Follow(ctx, peer)
 
-	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]entry{}, overflow: map[astral.ObjectID]*user.SwarmStateRef{}, tried: p.Head()}
+	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]entry{}, overflow: map[astral.ObjectID]*late{}, tried: p.Head()}
 	defer s.end()
 	for {
 		var ref *user.SwarmStateRef
@@ -107,10 +107,13 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 			return *streamErr
 		case ref == nil:
 			s.live = true
-		case s.wanted(ref.ID):
-			if err := s.fetch(ctx, ref); err != nil {
+		case s.wanted(ref):
+			if err := s.read(ctx, ref); err != nil {
 				return err
 			}
+		}
+		if err := s.settle(ctx); err != nil {
+			return err
 		}
 		// why: only a new follow lists a failed entry again; ending after the
 		// snapshot lets no failed entry hold back the rest.
@@ -126,6 +129,13 @@ type entry struct {
 	obj astral.Object
 }
 
+// late is a ref of an entry that pending does not hold, and the Head at which
+// the entry was last refused or read.
+type late struct {
+	ref  *user.SwarmStateRef
+	head uint64
+}
+
 // pull is the state of one Pull from one peer.
 type pull struct {
 	p    *Puller
@@ -133,10 +143,11 @@ type pull struct {
 	// pending holds up to maxPending entries Add refused as not yet in this pull.
 	// why in memory: an anchor later in the stream admits them without a refetch.
 	pending map[astral.ObjectID]entry
-	// overflow holds the refs that hold sent to notYet because pending was full.
-	// why: the stream lists an ID once, so an ID dropped for the cap is fetched
-	// again only by this rule (overdue) while the follow stays open.
-	overflow map[astral.ObjectID]*user.SwarmStateRef
+	// overflow holds the refs of the not-yet entries that pending does not: those
+	// refused while it was full, and those an earlier pull left refused.
+	// why: the stream lists an ID once, so settle alone reads such an entry again
+	// while the follow stays open.
+	overflow map[astral.ObjectID]*late
 	// tried is the Head at which every pending entry was last added.
 	tried uint64
 	// live is set once the snapshot has ended.
@@ -145,8 +156,10 @@ type pull struct {
 	notRead error
 }
 
-// wanted reports whether the pull fetches id.
-func (s *pull) wanted(id *astral.ObjectID) bool {
+// wanted reports whether the pull reads the entry of ref now. It keeps the ref
+// of an entry that an earlier pull left refused, until Head moves.
+func (s *pull) wanted(ref *user.SwarmStateRef) bool {
+	id := ref.ID
 	if id == nil || id.Size > MaxSize || s.p.rejected.Contains(*id) || s.p.Has(id) {
 		return false
 	}
@@ -154,30 +167,59 @@ func (s *pull) wanted(id *astral.ObjectID) bool {
 		return false
 	}
 	head, ok := s.p.notYet.Get(*id)
-	return !ok || head != s.p.Head()
+	if ok && head == s.p.Head() {
+		s.overflow[*id] = &late{ref: ref, head: head}
+		return false
+	}
+	return true
 }
 
-// fetch reads ref from the peer and adds its entry, then adds the pending
-// entries again and reads the overdue overflow entries, until no overflow
-// entry is overdue.
-func (s *pull) fetch(ctx *astral.Context, ref *user.SwarmStateRef) error {
-	if err := s.read(ctx, ref); err != nil {
-		return err
-	}
+// settle adds the not-yet entries again until Head no longer moves: the pending
+// ones at each call, and past the snapshot those of overflow too.
+//
+// why after every ref: another pull may have added the anchor that this peer
+// listed, so no Read of this pull follows it.
+// why overflow only past the snapshot: each pass reads every entry of it from
+// the peer, and the snapshot may still list the anchor.
+func (s *pull) settle(ctx *astral.Context) error {
 	for {
 		if err := s.retry(ctx); err != nil {
 			return err
 		}
-		due := s.overdue()
-		if len(due) == 0 {
+		if !s.live {
 			return nil
 		}
-		for _, ref := range due {
-			if err := s.read(ctx, ref); err != nil {
-				return err
-			}
+		read, err := s.readOverflow(ctx)
+		if err != nil || !read {
+			return err
 		}
 	}
+}
+
+// readOverflow reads each overflow entry again that was last refused or read at
+// another Head, and reports whether it read one. It drops an entry the local
+// set holds or rejected.
+//
+// why the Head is recorded before the Read: a peer that withholds an entry is
+// asked for it again only once Head moves, so the loop of settle ends.
+// why also while pending is full: the entry may be the anchor of those it holds.
+func (s *pull) readOverflow(ctx *astral.Context) (read bool, err error) {
+	for id, l := range s.overflow {
+		head := s.p.Head()
+		switch {
+		case s.p.Has(&id) || s.p.rejected.Contains(id):
+			delete(s.overflow, id)
+			continue
+		case l.head == head:
+			continue
+		}
+		l.head = head
+		read = true
+		if err := s.read(ctx, l.ref); err != nil {
+			return read, err
+		}
+	}
+	return read, nil
 }
 
 // read reads the entry ref names from the peer and adds it.
@@ -194,32 +236,6 @@ func (s *pull) read(ctx *astral.Context, ref *user.SwarmStateRef) error {
 		return nil
 	}
 	return s.add(ctx, entry{ref: ref, obj: obj})
-}
-
-// overdue returns the overflow refs whose not-yet Head is not the current
-// Head, no more than pending has room for, and records the current Head for
-// each. It drops an overflow ref the local set holds or rejected.
-//
-// why the Head is recorded before the Read: a peer that withholds an entry
-// is asked for it again only once Head moves, so the loop of fetch ends.
-func (s *pull) overdue() (due []*user.SwarmStateRef) {
-	room := maxPending - len(s.pending)
-	head := s.p.Head()
-	for id, ref := range s.overflow {
-		if len(due) >= room {
-			break
-		}
-		if s.p.Has(&id) || s.p.rejected.Contains(id) {
-			delete(s.overflow, id)
-			continue
-		}
-		if at, ok := s.p.notYet.Get(id); ok && at == head {
-			continue
-		}
-		s.p.notYet.Replace(id, head)
-		due = append(due, ref)
-	}
-	return due
 }
 
 // retry adds the pending entries again while the local set grows.
@@ -264,13 +280,13 @@ func (s *pull) add(ctx *astral.Context, e entry) error {
 
 // hold keeps e, which Add refused as not yet at head, for the rest of the
 // pull. Once maxPending entries are held, it records its ID in notYet and its
-// ref in overflow instead: this pull reads it again once Head moves and
-// pending has room (overdue), and a later pull once Head moves.
+// ref in overflow instead: this pull reads it again past the snapshot once Head
+// moves (readOverflow), and a later pull once Head moves.
 func (s *pull) hold(e entry, head uint64) {
 	id := *e.ref.ID
 	if _, held := s.pending[id]; !held && len(s.pending) >= maxPending {
 		s.p.notYet.Replace(id, head)
-		s.overflow[id] = e.ref
+		s.overflow[id] = &late{ref: e.ref, head: head}
 		return
 	}
 	delete(s.overflow, id)

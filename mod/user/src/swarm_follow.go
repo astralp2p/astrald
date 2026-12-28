@@ -3,13 +3,15 @@ package user
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
-	vfsClient "github.com/astralp2p/astral-go/api/vfs/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
+	"github.com/astralp2p/astral-go/lib/astrald"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
@@ -22,15 +24,22 @@ const (
 	followRootMask = vfs.InCreate | vfs.InMovedTo | swarmFolderGone | vfs.InOnlyDir
 )
 
+// maxFollowFiles is how many files the listings of one follow may name.
+// why: the listings are held in memory, and any linked node may be the peer.
+const maxFollowFiles = 1 << 17
+
+// errTooManyFiles ends a follow of a peer that lists more than maxFollowFiles.
+var errTooManyFiles = errors.New("too many files listed")
+
 // peerFollow is one follow of the SwarmState files of a peer: vfs.watch on the
 // folder of the set and on each kind folder, and vfs.ls of the kind folders.
 //
 // why the watch first: an entry added while the folders are listed is in the
 // listing or in an event, or in both.
 type peerFollow struct {
-	peer  *astral.Identity
-	files *vfsClient.Client
-	ch    *channel.Channel
+	peer   *astral.Identity
+	client *astrald.Client
+	ch     *channel.Channel
 	// kinds names the kind folders to follow (swarmstate.Kinds.Names).
 	kinds []string
 	// watched maps a watch to its kind folder, and to "" for the root.
@@ -72,7 +81,7 @@ func (mod *Module) streamSwarmStateOf(ctx *astral.Context, peer *astral.Identity
 
 	f := &peerFollow{
 		peer:    peer,
-		files:   vfsClient.New(peer, client),
+		client:  client.WithTarget(peer),
 		ch:      ch,
 		kinds:   kinds,
 		watched: map[astral.Int32]string{},
@@ -140,42 +149,84 @@ func (f *peerFollow) watch(ctx *astral.Context) error {
 	)
 }
 
-// list returns a ref for each entry file in the watched kind folders.
+// listedEntry is the ref of an entry file and the time the peer wrote the file.
+type listedEntry struct {
+	ref     *user.SwarmStateRef
+	written astral.Time
+}
+
+// list returns a ref for each entry file in the watched kind folders, the oldest
+// file first.
 //
 // why at once: a listing takes a round trip, and a peer may be far.
+// why the oldest first: the peer wrote the anchor of an entry before the entry,
+// so most entries are admitted as they are read. The times are the peer's, so
+// the Puller does not rely on the order.
 func (f *peerFollow) list(ctx *astral.Context) ([]*user.SwarmStateRef, error) {
-	files := make([][]*vfs.Entry, len(f.kinds))
-	errs := make([]error, len(f.kinds))
-	watched := map[string]bool{}
-	for _, kind := range f.watched {
-		watched[kind] = true
-	}
+	ctx, cancel := ctx.WithCancel()
+	defer cancel()
 
 	var wg sync.WaitGroup
-	for i, kind := range f.kinds {
-		if !watched[kind] {
+	var mu sync.Mutex
+	var count atomic.Int64
+	var listed []listedEntry
+	var failed error
+	for _, kind := range f.watched {
+		if kind == "" {
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			files[i], errs[i] = f.files.Ls(ctx, f.peer, user.SwarmStateDir+"/"+kind)
+			entries, err := f.listKind(ctx, kind, &count)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil && failed == nil {
+				failed = fmt.Errorf("list %v: %w", kind, err)
+				cancel()
+			}
+			listed = append(listed, entries...)
 		}()
 	}
 	wg.Wait()
+	if failed != nil {
+		return nil, failed
+	}
 
-	var refs []*user.SwarmStateRef
-	for i, kind := range f.kinds {
-		if errs[i] != nil {
-			return nil, fmt.Errorf("list %v: %w", kind, errs[i])
-		}
-		for _, file := range files[i] {
-			if ref := entryRef(kind, string(file.Name), &file.ID); ref != nil && !file.IsFolder() {
-				refs = append(refs, ref)
-			}
-		}
+	slices.SortStableFunc(listed, func(a, b listedEntry) int { return a.written.Time().Compare(b.written.Time()) })
+	refs := make([]*user.SwarmStateRef, len(listed))
+	for i, e := range listed {
+		refs[i] = e.ref
 	}
 	return refs, nil
+}
+
+// listKind lists the entry files in the folder of kind. It adds each entry the
+// peer sends to count, and ends once count is above maxFollowFiles.
+func (f *peerFollow) listKind(ctx *astral.Context, kind string, count *atomic.Int64) (listed []listedEntry, err error) {
+	args := query.Args{"vfs": f.peer.String(), "path": user.SwarmStateDir + "/" + kind}
+	ch, err := f.client.QueryChannel(ctx, vfs.MethodLs, args)
+	if err != nil {
+		return nil, err
+	}
+	defer ch.Close()
+
+	err = ch.Switch(
+		func(file *vfs.Entry) error {
+			if count.Add(1) > maxFollowFiles {
+				return errTooManyFiles
+			}
+			if ref := entryRef(kind, string(file.Name), &file.ID); ref != nil && !file.IsFolder() {
+				listed = append(listed, listedEntry{ref: ref, written: file.ModTime})
+			}
+			return nil
+		},
+		channel.BreakOnEOS,
+		channel.PassErrors,
+		channel.FailOnEOF(),
+		channel.WithContext(ctx),
+	)
+	return listed, err
 }
 
 // live sends a ref for each file the peer writes, until the follow ends.
