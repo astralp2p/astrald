@@ -30,6 +30,7 @@ func (node *Node) Run(nctx context.Context) (err error) {
 		node.identity,
 		node.identity.String(),
 	)
+	node.log.Log("astrald version %v", BuildVersion())
 
 	if res, ok := node.assets.Res().(*resources.FileResources); ok {
 		node.log.Log("config root: %v", res.Root())

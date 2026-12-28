@@ -18,8 +18,12 @@
 //
 // To produce an AAR for Android:
 //
-//	gomobile bind -target=android -o astrald.aar
-//	    github.com/astralp2p/astrald/mobile
+//	gomobile bind -target=android
+//	    -ldflags "-X github.com/astralp2p/astrald/core.Version=<version>"
+//	    -o astrald.aar github.com/astralp2p/astrald/mobile
+//
+// The -X flag stamps the version the node reports. An app stamps the astrald
+// module version its go.mod pins; without the stamp the node reports "unknown".
 //
 // All public types and methods in this package are bindable by gomobile:
 // only string, int, bool, []byte, error, interfaces with bindable methods,

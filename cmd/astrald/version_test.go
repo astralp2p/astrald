@@ -2,24 +2,20 @@ package main
 
 import (
 	"os"
-	_debug "runtime/debug"
 	"testing"
+
+	"github.com/astralp2p/astrald/core"
 )
 
-func TestPrintVersionWithoutVCSInfo(t *testing.T) {
-	// why: a vcs.revision setting makes printVersion call os.Exit, which would end the test binary
-	if info, ok := _debug.ReadBuildInfo(); ok {
-		for _, setting := range info.Settings {
-			if setting.Key == "vcs.revision" {
-				t.Skip("test binary carries vcs.revision")
-			}
-		}
-	}
+func TestPrintVersionPrintsTheBuildVersion(t *testing.T) {
+	prev := core.Version
+	t.Cleanup(func() { core.Version = prev })
+	core.Version = "v0-alpha1-1749-g18bdb38e"
 
 	var code int
 	stdout := captureOutput(t, &os.Stdout, func() { code = printVersion() })
 
-	if code != 0 || stdout != "no version info available\n" {
-		t.Fatalf("printVersion = (%d, %q), want (0, %q)", code, stdout, "no version info available\n")
+	if code != 0 || stdout != "v0-alpha1-1749-g18bdb38e\n" {
+		t.Fatalf("printVersion = (%d, %q), want (0, %q)", code, stdout, "v0-alpha1-1749-g18bdb38e\n")
 	}
 }

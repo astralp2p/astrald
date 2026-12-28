@@ -5,9 +5,13 @@
 ## Build
 
 ```shell
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /usr/local/bin/astrald      ./cmd/astrald
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /usr/local/bin/astral-query ./cmd/astral-query
+LDFLAGS="-s -w -X github.com/astralp2p/astrald/core.Version=$(git describe --tags --always --dirty)"
+CGO_ENABLED=0 go build -trimpath -ldflags="$LDFLAGS" -o /usr/local/bin/astrald      ./cmd/astrald
+CGO_ENABLED=0 go build -trimpath -ldflags="$LDFLAGS" -o /usr/local/bin/astral-query ./cmd/astral-query
 ```
+
+The `-X` flag stamps the version that `astrald -v` prints and the node logs at
+start. A build without the flag reports the commit it was built from.
 
 Go >= 1.25.0 is required. astrald uses pure-Go SQLite, so `CGO_ENABLED=0` builds a
 static binary. The `./` prefix is required; `go build .` at the repo root builds
