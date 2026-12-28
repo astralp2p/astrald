@@ -15,9 +15,20 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
+// errSwarmWatchLost ends a Watch that may no longer watch every folder.
+var errSwarmWatchLost = errors.New("a watch on the swarm state folders is lost")
+
+const (
+	// swarmFolderGone holds the events after which a folder at its path is no
+	// longer the watched one.
+	swarmFolderGone = vfs.InDeleteSelf | vfs.InMoveSelf
+	// swarmWatchMask is the mask of the watch on each folder of the set.
+	swarmWatchMask = vfs.InCloseWrite | vfs.InMovedTo | vfs.InMovedFrom | vfs.InDelete | swarmFolderGone | vfs.InOnlyDir
+)
+
 // swarmFiles is swarmstate.Files over the node's own VFS: vfs.ls, vfs.stat and
 // vfs.write sent to the node, as the node, and the content of a file read from
-// the local repository.
+// the local repository. Watch reports the changes of the files.
 //
 // why: the vfs module has no Go API for files, only its ops (mod/vfs/module.go).
 // note: the node is a root caller of its VFS, and so is its user, who can
@@ -25,8 +36,8 @@ import (
 type swarmFiles struct {
 	node  astral.Node
 	repos repoFinder
-	// kinds names the kind folders List reads: swarmstate.Kinds.Names of the
-	// kind table.
+	// kinds names the kind folders List reads and Watch watches:
+	// swarmstate.Kinds.Names of the kind table.
 	kinds []string
 }
 
@@ -43,7 +54,7 @@ var _ swarmstate.Files = swarmFiles{}
 //
 // why the known kinds and not a listing of the root: vfs.ls answers each
 // folder it lists with its ObjectID, which computes and stores the directory
-// of a changed folder on every poll; a kind folder holds only files.
+// of a changed folder on every rescan; a kind folder holds only files.
 // why no other folder: an entry of a kind not in the table is not admitted,
 // and a file at the root, left by the flat layout, holds no entry; the node
 // resyncs its set from its peers.
@@ -179,6 +190,81 @@ func (f swarmFiles) write(ctx *astral.Context, file string, data []byte) (*astra
 		return nil, err
 	}
 	return &entry.ID, nil
+}
+
+// Watch creates the folder of the set and each kind folder, watches them with
+// vfs.watch, and calls changed once all are watched and after each change of a
+// file in them. It returns when ctx ends, or with the reason the watch ended.
+//
+// why it creates the folders: add_watch refuses a folder that does not exist.
+// why changed once all are watched: it covers the changes made before.
+// why an overflow ends it: the dropped events may hold the removal of a
+// watched folder, which no later event reports.
+// note: changed must not block, or the vfs ends the query of a slow reader.
+func (f swarmFiles) Watch(ctx *astral.Context, changed func()) error {
+	folders := f.folders()
+	for _, folder := range folders {
+		if err := f.mkdir(ctx, folder); err != nil {
+			return fmt.Errorf("create %v: %w", folder, err)
+		}
+	}
+
+	conn, err := f.route(ctx, vfs.MethodWatch, nil)
+	if err != nil {
+		return err
+	}
+	ch := channel.New(conn)
+	defer ch.Close()
+
+	err = ch.Switch(channel.ExpectAck, channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
+	if err != nil {
+		return err
+	}
+	for _, folder := range folders {
+		if err := ch.Send(&vfs.AddWatch{Path: astral.String16(folder), Mask: swarmWatchMask}); err != nil {
+			return err
+		}
+	}
+
+	unwatched := len(folders)
+	return ch.Switch(
+		func(*vfs.WatchDescriptor) {
+			if unwatched--; unwatched == 0 {
+				changed()
+			}
+		},
+		func(e *vfs.WatchEvent) error {
+			if e.Mask&(swarmFolderGone|vfs.InIgnored|vfs.InQOverflow) != 0 {
+				return errSwarmWatchLost
+			}
+			changed()
+			return nil
+		},
+		channel.PassErrors,
+		channel.FailOnEOF(),
+		channel.WithContext(ctx),
+	)
+}
+
+// folders returns the folder of the set and each kind folder in it.
+func (f swarmFiles) folders() []string {
+	folders := []string{user.SwarmStateDir}
+	for _, kind := range f.kinds {
+		folders = append(folders, user.SwarmStateDir+"/"+kind)
+	}
+	return folders
+}
+
+// mkdir creates the folder at path unless it exists.
+func (f swarmFiles) mkdir(ctx *astral.Context, path string) error {
+	conn, err := f.route(ctx, vfs.MethodMkdir, query.Args{"path": path})
+	if err != nil {
+		return err
+	}
+	ch := channel.New(conn)
+	defer ch.Close()
+
+	return ch.Switch(channel.ExpectAck, channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
 }
 
 // route sends a query to this node as the node and returns its connection.

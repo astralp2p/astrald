@@ -295,8 +295,9 @@ func TestRescanPicksUpDirectWrite(t *testing.T) {
 
 // TestRescanWritesBackFileRemovedFromDisk: a VFS root caller, the user, the
 // node or a Privileged node, can delete a file. Rescan writes it back from the
-// index and keeps the entry in its place, without hooks; a failed write leaves
-// the entry and is tried again at the next Rescan.
+// index and keeps the entry in its place, without hooks; a failed write is
+// reported, leaves the entry, keeps no new file out of the index, and is tried
+// again at the next Rescan.
 func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 	files := newMemFiles()
 	for range 3 {
@@ -312,9 +313,14 @@ func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 
 	files.remove(goneName)
 	files.failErr = ErrFull
-	if err := s.Rescan(ctx); err != nil {
-		t.Fatal(err)
+	outside := putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
+	if err := s.Rescan(ctx); !errors.Is(err, ErrFull) {
+		t.Fatalf("Rescan with a failed write-back = %v, want %v", err, ErrFull)
 	}
+	if !s.Has(outside) || hooks.count() != 1 {
+		t.Errorf("a failed write-back: has the new file %v, hooks %v; want true, 1", s.Has(outside), hooks.count())
+	}
+	before = append(before, outside)
 	if _, err := files.Read(ctx, goneName); err == nil || !s.Has(gone) {
 		t.Errorf("after a failed write: file read error %v, has %v; want an error, true", err, s.Has(gone))
 	}
@@ -331,8 +337,8 @@ func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 	if after := idsOf(s); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Errorf("IDs %v after Rescan, want %v", after, before)
 	}
-	if files.writes != 1 || hooks.count() != 0 {
-		t.Errorf("writes %v, hooks %v; want 1, 0", files.writes, hooks.count())
+	if files.writes != 1 || hooks.count() != 1 {
+		t.Errorf("writes %v, hooks %v; want 1, 1", files.writes, hooks.count())
 	}
 }
 

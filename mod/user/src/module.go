@@ -40,6 +40,9 @@ type Module struct {
 	kinds *swarmKinds
 	// swarmState is SwarmState, the set of signed entries the swarm shares.
 	swarmState *swarmstate.Store
+	// watchSwarmFiles is the Watch of the files of swarmState; see
+	// watchSwarmState.
+	watchSwarmFiles func(ctx *astral.Context, changed func()) error
 	// reactors runs the reactors attached with AddSwarmReactor over swarmState.
 	reactors *swarmReactors
 
@@ -68,10 +71,10 @@ type Module struct {
 	linkedPeers sig.Map[string, *astral.Identity]
 
 	// now is the clock of the member expiry timer, of the swarm state puller
-	// and of the follow backoff reset.
+	// and of the backoff reset of the follow and of the watch.
 	now func() time.Time
-	// after is the clock of the swarm state follow and load backoff, the swarm
-	// state rescan poll and the alias pull backoff.
+	// after is the clock of the swarm state follow, load, watch and rescan
+	// backoff and of the alias pull backoff.
 	after func(time.Duration) <-chan time.Time
 
 	// joinTarget is the node a running user.join is joining; nil while no join
@@ -109,7 +112,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	mod.recordSwarm()
 	close(mod.ready)
 	go mod.runSwarmReactors(mod.ctx)
-	go mod.pollSwarmState(mod.ctx)
+	go mod.watchSwarmState(mod.ctx)
 	go func() {
 		for contract := range activeContractFollow {
 			mod.onActiveContractChanged(contract)

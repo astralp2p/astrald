@@ -19,8 +19,9 @@ import (
 // The swarm retries wait on one backoff that doubles from swarmRetryFirst up
 // to swarmRetryMax (nextSwarmRetry): the reopen of a follow of a peer's
 // SwarmState that ends while the peer stays linked (followPeer), the load of
-// the set at start (loadSwarmFiles) and the pull of a new member's alias
-// (pullAlias).
+// the set at start (loadSwarmFiles), the reopen of the watch on the files of
+// the set (watchSwarmState), their rescan (rescanSwarmState) and the pull of a
+// new member's alias (pullAlias).
 // note: provisional values, like the ones of the services swarm carry.
 const (
 	swarmRetryFirst = time.Second
@@ -38,8 +39,8 @@ func nextSwarmRetry(delay time.Duration) time.Duration {
 // (followPeer). One run per node goes at a time, and reports during a run
 // fold into one rerun after it.
 //
-// why one function: every trigger and watcher calls it, so vfs.watch can
-// replace the poll without changing what a report runs.
+// why one function: every trigger and the watch of the files call it, so each
+// report runs the same.
 // note: a report while a follow is open adds nothing, since the stream already
 // carries the peer's new entries; its rerun reopens the follow once the stream
 // ends.
@@ -57,18 +58,58 @@ func (mod *Module) swarmChanged(node *astral.Identity) {
 	})
 }
 
-// pollSwarmState reports a change of this node's SwarmState every jittered
-// swarmsync.PollInterval until ctx ends.
+// watchSwarmState reports a change of this node's SwarmState for each change of
+// its files, until ctx ends. A watch that ends reopens after the swarm retry
+// backoff, which starts anew after a watch that stayed open longer than
+// swarmRetryMax.
 //
-// why: the poll only catches files written outside Add; a peer's entries
+// why: the watch only catches files changed outside Add; a peer's entries
 // arrive over its follow stream.
-func (mod *Module) pollSwarmState(ctx *astral.Context) {
-	swarmsync.Poll(ctx, mod.after, func() { mod.swarmChanged(mod.node.Identity()) })
+// why the report before each reopen: a node on which no watch opens still finds
+// the files.
+func (mod *Module) watchSwarmState(ctx *astral.Context) {
+	changed := func() { mod.swarmChanged(mod.node.Identity()) }
+	delay := swarmRetryFirst
+	for {
+		opened := mod.now()
+		err := mod.watchSwarmFiles(ctx, changed)
+		if ctx.Err() != nil {
+			return
+		}
+		mod.log.Logv(1, "the watch of the swarm state files ended: %v", err)
+		if mod.now().Sub(opened) > swarmRetryMax {
+			delay = swarmRetryFirst
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-mod.after(delay):
+		}
+		delay = nextSwarmRetry(delay)
+		changed()
+	}
 }
 
-// rescanSwarmState indexes the files of the set written outside Add.
+// rescanSwarmState waits swarmRetryFirst, then indexes the files of the set
+// written outside Add and writes back the removed ones. A failed rescan runs
+// again after the swarm retry backoff.
+//
+// why the first wait: the changes of a burst share one rescan.
+// why the retry: a failed write-back changes no file, so no event reports it.
+// note: a change during a retry wait is found only once the wait ends.
 func (mod *Module) rescanSwarmState() {
-	if err := mod.swarmState.Rescan(mod.ctx); err != nil {
+	for delay := swarmRetryFirst; ; delay = nextSwarmRetry(delay) {
+		select {
+		case <-mod.ctx.Done():
+			return
+		case <-mod.after(delay):
+		}
+
+		err := mod.swarmState.Rescan(mod.ctx)
+		if err == nil || mod.ctx.Err() != nil {
+			return
+		}
 		mod.log.Error("rescan the swarm state: %v", err)
 	}
 }

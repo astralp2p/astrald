@@ -1,6 +1,10 @@
 package swarmstate
 
-import "github.com/astralp2p/astral-go/astral"
+import (
+	"fmt"
+
+	"github.com/astralp2p/astral-go/astral"
+)
 
 // loadPasses is the number of admission passes over the files Load and Rescan
 // read.
@@ -14,7 +18,8 @@ const loadPasses = 3
 // which Scan waits on. A file is skipped when it cannot be read, fails the
 // checks of Add, is not named by its entry's kind and ID (Name), or is not
 // accepted by Admit within three passes.
-// Load fails only when the listing fails or ctx ends; loaded stays open then.
+// Load fails only when the listing or a write-back fails or ctx ends; loaded
+// stays open then.
 func (s *Store) Load(ctx *astral.Context) error {
 	added, err := s.reindex(ctx)
 	// why: Load fires no hooks, so Await need not wait on its entries.
@@ -33,6 +38,7 @@ func (s *Store) Load(ctx *astral.Context) error {
 // Rescan indexes the files written outside Add, as Load does, fires the
 // OnAdded hooks for each, and writes back the file of an indexed entry that is
 // gone. It is called after Load.
+// A failed write-back returns its error once the new files are indexed.
 func (s *Store) Rescan(ctx *astral.Context) error {
 	added, err := s.reindex(ctx)
 	for _, e := range added {
@@ -58,7 +64,7 @@ func (s *Store) reindex(ctx *astral.Context) ([]entry, error) {
 		return nil, err
 	}
 
-	seen := s.restore(ctx, names)
+	seen, restoreErr := s.restore(ctx, names)
 	var pending []entry
 	for _, name := range names {
 		if seen[name] {
@@ -69,35 +75,49 @@ func (s *Store) reindex(ctx *astral.Context) ([]entry, error) {
 			pending = append(pending, *e)
 		}
 	}
-	return s.admitPasses(pending), ctx.Err()
+	added := s.admitPasses(pending)
+	if err := ctx.Err(); err != nil {
+		return added, err
+	}
+	return added, restoreErr
 }
 
 // restore writes back the file of each indexed entry whose name is not in
-// names, and returns the names of the indexed entries.
+// names, and returns the names of the indexed entries and the first error of a
+// write.
 //
 // why: the set is grow-only, and the index holds each checked entry, so a
 // file a root caller removed comes back from the index.
 // note: an Expulsion dropped from the set would unban its subject on this
 // node.
-// fixme: a failed write is not reported; the next Rescan tries it again.
-func (s *Store) restore(ctx *astral.Context, names []string) map[string]bool {
+func (s *Store) restore(ctx *astral.Context, names []string) (indexed map[string]bool, err error) {
 	listed := make(map[string]bool, len(names))
 	for _, name := range names {
 		listed[name] = true
 	}
 
-	indexed := map[string]bool{}
+	indexed = map[string]bool{}
 	for _, e := range s.snapshot() {
 		name := Name(e.id, e.obj)
 		indexed[name] = true
 		if listed[name] {
 			continue
 		}
-		if data, err := astral.EncodeBytes(e.obj, astral.Canonical()); err == nil {
-			_, _ = s.files.Write(ctx, name, data)
+		if writeErr := s.writeBack(ctx, name, e.obj); writeErr != nil && err == nil {
+			err = fmt.Errorf("write back %v: %w", name, writeErr)
 		}
 	}
-	return indexed
+	return indexed, err
+}
+
+// writeBack writes the canonical encoding of obj to the named file.
+func (s *Store) writeBack(ctx *astral.Context, name string, obj astral.Object) error {
+	data, err := astral.EncodeBytes(obj, astral.Canonical())
+	if err != nil {
+		return err
+	}
+	_, err = s.files.Write(ctx, name, data)
+	return err
 }
 
 // readFile returns the entry in the named file, or nil when the file cannot
