@@ -307,7 +307,7 @@ func TestWatchRefusesAReusedRowID(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	watchTestWrite(t, mod, vol, "/old", "x")
 
-	s, err := mod.vfsOf(vol.Identity, vol.Identity, defaultName).openWatchStream(testContext())
+	s, err := mod.vfsOf(vol.Identity, vol.Identity, defaultName).openWatchStream(testContext(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,6 +346,33 @@ func TestWatchAsksForAReadAtOpenAndOnEachAdd(t *testing.T) {
 	// note: the op waits for the next request here, so the test alone uses the clauses.
 	clear(auth.clauses)
 	changeTestErr(t, watchTestAsk(c, &vfsapi.AddWatch{Path: "/", Mask: watchTestMask}), vfsapi.ErrNotPermitted)
+}
+
+// TestWatchOpensForThePathItNames: the opening asks to read the path it names, so a caller that the evaluator allows
+// one path opens a stream with that path and not without one. An invalid path opens none.
+func TestWatchOpensForThePathItNames(t *testing.T) {
+	f := newEvaluatorFixture(t)
+	vfs, e := f.vfsWithEvaluator(t, true)
+	caller := astral.GenerateIdentity()
+	open := func(path string) error {
+		s, err := f.mod.vfsOf(caller, vfs, defaultName).openWatchStream(testContext(), path)
+		if err == nil {
+			s.close()
+		}
+		return err
+	}
+
+	for _, path := range []string{"/a", ""} {
+		if err := open(path); err != nil {
+			t.Fatalf("open with the path %q = %v", path, err)
+		}
+		if a, ok := e.asked[len(e.asked)-1].(*vfsapi.ReadAction); !ok || string(a.Path) != path {
+			t.Errorf("the opening asked %v, want a read of %q", e.asked[len(e.asked)-1], path)
+		}
+	}
+	if err := open("a"); !errors.Is(err, vfsapi.ErrInvalidPath) {
+		t.Errorf("open with an invalid path = %v, want %v", err, vfsapi.ErrInvalidPath)
+	}
 }
 
 // TestWatchStreamsEndWithTheirQuery: a closed query frees its place under the instance limit and its watches.

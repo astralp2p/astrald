@@ -22,11 +22,20 @@ type watchStream struct {
 	lastWD  astral.Int32
 }
 
-// openWatchStream opens a stream on the VFS. The caller closes it.
-func (v *vfs) openWatchStream(ctx *astral.Context) (*watchStream, error) {
-	vol, err := v.volume(ctx, readAt(""))
+// openWatchStream opens a stream on the VFS for a caller that may read path, or the whole VFS when path is empty. The
+// caller closes it.
+//
+// why a path: the evaluator of a VFS may allow a caller some paths only.
+// note: path limits no watch. Each add_watch asks for its own path.
+func (v *vfs) openWatchStream(ctx *astral.Context, path string) (*watchStream, error) {
+	vol, err := v.volume(ctx, readAt(path))
 	if err != nil {
 		return nil, err
+	}
+	if path != "" {
+		if _, err = parsePath(path); err != nil {
+			return nil, err
+		}
 	}
 
 	unlock := v.mod.lockVFS(vol.ID)
