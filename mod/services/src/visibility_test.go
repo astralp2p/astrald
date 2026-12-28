@@ -405,7 +405,15 @@ func TestIsSwarmCaller(t *testing.T) {
 // Run applies every change of the private list in the tree value.
 func TestRunAppliesThePrivateList(t *testing.T) {
 	v := newVisibilitySwarm()
-	advertise(t, v.a, "player", available)
+	_, player := advertise(t, v.a, "player", available)
+
+	// why: a follow, because a one-shot discovery that is open while the list
+	// changes can also receive the removal.
+	c := open(t, v.a.OpDiscover, v.app, "services.discover?services=player&follow=true", false)
+	expect[*services.NotGranted](t, c)
+	expect[*services.Update](t, c)
+	expect[*astral.EOS](t, c)
+
 	ctx, cancel := astral.NewContext(nil).WithCancel()
 	defer cancel()
 	ran := make(chan error, 1)
@@ -414,17 +422,8 @@ func TestRunAppliesThePrivateList(t *testing.T) {
 	if err := v.a.visibility.Private.Set(ctx, &services.PrivateList{Entries: []*services.PrivateEntry{{Service: "player"}}}); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(testWait)
-	for {
-		offered, _ := collect(t, open(t, v.a.OpDiscover, v.app, "services.discover", false))
-		if len(offered) == 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("offered %v; Run did not apply the private list", offered)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	expectRemoved(t, c, player, services.CauseHidden)
+
 	cancel()
 	select {
 	case err := <-ran:

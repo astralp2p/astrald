@@ -15,6 +15,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astral-go/lib/ipc"
 	"github.com/astralp2p/astrald/mod/objects/mem"
 )
 
@@ -85,6 +86,61 @@ func TestRunReturnsOnceTheContextEnds(t *testing.T) {
 	}
 	if mod.ctx.Zone().Is(astral.ZoneVirtual) {
 		t.Errorf("Run context zone = %v; want only the zones the caller gave plus the network", mod.ctx.Zone())
+	}
+}
+
+// TestRunServesTheDefaultNumberOfConnections: with no workers key, Run greets 256 connections that all
+// stay open.
+func TestRunServesTheDefaultNumberOfConnections(t *testing.T) {
+	const want = 256
+	if got := defaultConfig().Workers; got != want {
+		t.Fatalf("the default of workers is %v; want %v", got, want)
+	}
+
+	endpoint := "memu:" + t.Name()
+	mod, _ := gateModule(t, user.StateFresh)
+	mod.log = log.New(nil)
+	mod.Objects = gatewayObjects{repo: mem.New("run", 0)}
+	mod.config = Config{Workers: defaultConfig().Workers, Listen: []string{endpoint}}
+
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	done := make(chan error, 1)
+	go func() { done <- mod.Run(ctx) }()
+
+	for i := 1; i <= want; i++ {
+		conn := dialRun(t, endpoint)
+		defer conn.Close()
+		if err := conn.SetReadDeadline(time.Now().Add(runGuard)); err != nil {
+			t.Fatalf("conn %d: set the deadline: %v", i, err)
+		}
+		if _, err := channel.New(conn).Receive(); err != nil {
+			t.Fatalf("conn %d of %d got no greeting: %v", i, want, err)
+		}
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(runGuard):
+		t.Fatal("Run did not return")
+	}
+}
+
+// dialRun dials endpoint until Run listens on it.
+func dialRun(t *testing.T, endpoint string) net.Conn {
+	t.Helper()
+
+	for deadline := time.Now().Add(runGuard); ; time.Sleep(time.Millisecond) {
+		conn, err := ipc.Dial(endpoint)
+		if err == nil {
+			return conn
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("dial %v: %v", endpoint, err)
+		}
 	}
 }
 

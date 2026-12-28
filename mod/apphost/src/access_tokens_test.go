@@ -19,7 +19,7 @@ func testTokenModule(t *testing.T) *Module {
 	}
 
 	db := &DB{DB: gdb}
-	if err := db.AutoMigrate(&dbAccessToken{}); err != nil {
+	if err := db.migrate(); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return &Module{Deps: Deps{Dir: &namingDir{}}, db: db}
