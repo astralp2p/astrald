@@ -14,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/mod/services"
 	sysmod "github.com/astralp2p/astrald/mod/sys"
+	"github.com/astralp2p/astrald/mod/sys/src/power"
 )
 
 // fakeServices records one native registration and counts its Changed calls.
@@ -37,14 +38,14 @@ func (f *fakeServices) Close()   {}
 
 // deviceModule is a prepared sys module that detects the power state last given
 // to set, first p.
-func deviceModule(t *testing.T, p power) (mod *Module, fake *fakeServices, set func(power)) {
+func deviceModule(t *testing.T, p power.State) (mod *Module, fake *fakeServices, set func(power.State)) {
 	t.Helper()
-	var state atomic.Pointer[power]
-	set = func(p power) { state.Store(&p) }
+	var state atomic.Pointer[power.State]
+	set = func(p power.State) { state.Store(&p) }
 	set(p)
 	fake = &fakeServices{}
 	// why no logger: one started in a synctest bubble never ends.
-	mod = &Module{platform: &sysmod.Platform{}, detectPower: func() power { return *state.Load() }}
+	mod = &Module{device: newCollector(nil, func() power.State { return *state.Load() })}
 	mod.Services = fake
 	if err := mod.Prepare(t.Context()); err != nil {
 		t.Fatalf("prepare: %v", err)
@@ -62,8 +63,8 @@ func offeredBattery(mod *Module) *sysapi.Battery {
 	return nil
 }
 
-func onBattery(level astral.Uint8) power {
-	return power{source: "battery", hasBattery: true, battery: sysapi.Battery{Level: level, State: "discharging"}}
+func onBattery(level astral.Uint8) power.State {
+	return power.State{Source: "battery", HasBattery: true, Battery: sysapi.Battery{Level: level, State: "discharging"}}
 }
 
 func TestPrepareRegistersSys(t *testing.T) {
@@ -81,17 +82,17 @@ func TestPrepareRegistersSys(t *testing.T) {
 }
 
 func TestPrepareWithoutServices(t *testing.T) {
-	mod := &Module{log: log.New(nil), platform: &sysmod.Platform{}, detectPower: func() power { return power{} }}
+	mod := &Module{log: log.New(nil), device: newCollector(nil, func() power.State { return power.State{} })}
 	if err := mod.Prepare(t.Context()); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	mod.detected.source = "battery"
+	mod.device.detected.power.Source = "battery"
 	mod.advertise() // must not reach a registration that does not exist
 }
 
 func TestPrepareReturnsARefusedRegistration(t *testing.T) {
 	refused := errors.New("name taken")
-	mod := &Module{log: log.New(nil), platform: &sysmod.Platform{}, detectPower: func() power { return power{} }}
+	mod := &Module{log: log.New(nil), device: newCollector(nil, func() power.State { return power.State{} })}
 	mod.Services = &fakeServices{err: refused}
 	if err := mod.Prepare(t.Context()); !errors.Is(err, refused) {
 		t.Fatalf("prepare: %v; want %v", err, refused)
@@ -110,12 +111,12 @@ func follow(t *testing.T, mod *Module) (stop func()) {
 // reaches followers without waiting for a poll.
 func TestAPlatformReportIsAdvertisedAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		mod, fake, _ := deviceModule(t, power{source: "external"})
+		mod, fake, _ := deviceModule(t, power.State{Source: "external"})
 		defer follow(t, mod)()
 
 		report := func(what string, want int32, change func(*sysmod.PlatformFacts)) {
 			t.Helper()
-			mod.platform.Update(change)
+			mod.device.platform.Update(change)
 			synctest.Wait()
 			if fake.changed.Load() != want {
 				t.Fatalf("%v: %v updates; want %v", what, fake.changed.Load(), want)
@@ -142,11 +143,11 @@ func TestAPlatformReportIsAdvertisedAtOnce(t *testing.T) {
 // the latest level.
 func TestTheLevelAloneIsRateLimited(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		mod, fake, _ := deviceModule(t, power{source: "external"})
+		mod, fake, _ := deviceModule(t, power.State{Source: "external"})
 		defer follow(t, mod)()
 
 		level := func(l astral.Uint8) {
-			mod.platform.Update(func(f *sysmod.PlatformFacts) {
+			mod.device.platform.Update(func(f *sysmod.PlatformFacts) {
 				f.BatteryReported, f.Battery = true, &sysapi.Battery{Level: l, State: "discharging"}
 			})
 			synctest.Wait()
@@ -206,7 +207,7 @@ func TestAHeldLevelThatReturnsIsNotSent(t *testing.T) {
 func TestAPollFindsTheChargerUnplugged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		charging := sysapi.Battery{Level: 80, State: "charging"}
-		mod, fake, set := deviceModule(t, power{source: "external", hasBattery: true, battery: charging})
+		mod, fake, set := deviceModule(t, power.State{Source: "external", HasBattery: true, Battery: charging})
 		defer follow(t, mod)()
 
 		set(onBattery(80))

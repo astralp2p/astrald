@@ -1,4 +1,4 @@
-package sys
+package power
 
 import (
 	"regexp"
@@ -16,23 +16,23 @@ import (
 var pmsetBattery = regexp.MustCompile(`(?m)^\s*-InternalBattery.*?(\d{1,3})%; ([^;]+);`)
 
 // parsePmset returns the power state in the output of `pmset -g batt`.
-func parsePmset(out string) power {
-	p := power{source: sysapi.SourceUnknown}
+func parsePmset(out string) State {
+	s := State{Source: sysapi.SourceUnknown}
 	switch {
 	case strings.Contains(out, "'AC Power'"):
-		p.source = sysapi.SourceExternal
+		s.Source = sysapi.SourceExternal
 	case strings.Contains(out, "'Battery Power'"):
-		p.source = sysapi.SourceBattery
+		s.Source = sysapi.SourceBattery
 	}
 
 	match := pmsetBattery.FindStringSubmatch(out)
 	if match == nil {
-		return p
+		return s
 	}
 	level, _ := strconv.Atoi(match[1])
-	p.hasBattery = true
-	p.battery = sysapi.Battery{Level: astral.Uint8(min(level, 100)), State: astral.String8(pmsetState(match[2]))}
-	return p
+	s.HasBattery = true
+	s.Battery = sysapi.Battery{Level: astral.Uint8(min(level, 100)), State: astral.String8(pmsetState(match[2]))}
+	return s
 }
 
 // pmsetState maps a state pmset prints to a Battery.State.

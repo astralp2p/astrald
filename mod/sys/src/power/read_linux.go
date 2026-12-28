@@ -1,7 +1,6 @@
-package sys
+package power
 
 import (
-	"bufio"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,50 +10,12 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// note: Android builds this file too. Its sandbox hides most of these files, so a
-// file that cannot be read means a fact that is not known, never an error.
+// note: Android builds this file too. Its sandbox hides most of sysfs, so a file
+// that cannot be read means a state that is not known, never an error.
 
-// detectSystem returns the release of the operating system and the total memory.
-func detectSystem() (osVersion string, memoryTotal uint64) {
-	return readOSRelease("/etc/os-release"), readMemTotal("/proc/meminfo")
-}
-
-// detectPower returns the present power state of the device.
-func detectPower() power {
+// Read returns the present power state of the device.
+func Read() State {
 	return readPowerSupplies("/sys/class/power_supply")
-}
-
-// readOSRelease returns PRETTY_NAME of the os-release file at path, or "".
-func readOSRelease(path string) string {
-	value, _ := findLine(path, "PRETTY_NAME=")
-	return strings.Trim(value, `"'`)
-}
-
-// readMemTotal returns MemTotal of the meminfo file at path in bytes, or 0.
-func readMemTotal(path string) uint64 {
-	value, _ := findLine(path, "MemTotal:")
-	kib, err := strconv.ParseUint(strings.TrimSpace(strings.TrimSuffix(value, "kB")), 10, 64)
-	if err != nil {
-		return 0
-	}
-	return kib * 1024
-}
-
-// findLine returns what follows prefix on the first line of the file that has it.
-func findLine(path, prefix string) (value string, found bool) {
-	file, err := os.Open(path)
-	if err != nil {
-		return "", false
-	}
-	defer file.Close()
-
-	lines := bufio.NewScanner(file)
-	for lines.Scan() {
-		if value, found = strings.CutPrefix(lines.Text(), prefix); found {
-			return strings.TrimSpace(value), true
-		}
-	}
-	return "", false
 }
 
 // supply is the directory of one power supply in sysfs.
@@ -102,10 +63,10 @@ func batteryState(status string) string {
 }
 
 // readPowerSupplies returns the power state the supplies in dir describe.
-func readPowerSupplies(dir string) power {
+func readPowerSupplies(dir string) State {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return power{source: sysapi.SourceUnknown}
+		return State{Source: sysapi.SourceUnknown}
 	}
 
 	var cells []cell
@@ -130,16 +91,16 @@ func readPowerSupplies(dir string) power {
 
 	if len(cells) == 0 {
 		if unreadable && !online {
-			return power{source: sysapi.SourceUnknown}
+			return State{Source: sysapi.SourceUnknown}
 		}
-		return power{source: sysapi.SourceExternal}
+		return State{Source: sysapi.SourceExternal}
 	}
 	battery := combineCells(cells)
 	// why: a board without a Mains or USB supply shows external power only here.
 	if online || battery.State == sysapi.BatteryCharging {
-		return power{source: sysapi.SourceExternal, hasBattery: true, battery: battery}
+		return State{Source: sysapi.SourceExternal, HasBattery: true, Battery: battery}
 	}
-	return power{source: sysapi.SourceBattery, hasBattery: true, battery: battery}
+	return State{Source: sysapi.SourceBattery, HasBattery: true, Battery: battery}
 }
 
 // combineCells returns the one battery the cells make up: the average level,

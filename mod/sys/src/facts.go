@@ -7,54 +7,15 @@ import (
 	sysapi "github.com/astralp2p/astral-go/api/sys"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
-	"github.com/astralp2p/astrald/mod/sys"
+	"github.com/astralp2p/astrald/mod/sys/src/power"
 )
-
-// levelStep is the step the battery level is rounded down to.
-const levelStep = 5
-
-// power is where the device draws power and the battery it has. battery is zero
-// without a battery.
-type power struct {
-	source     string
-	hasBattery bool
-	battery    sysapi.Battery
-}
 
 // facts holds the device facts that are read at run time. Two equal facts make
 // equal offerings: the other facts belong to the build and the process.
 type facts struct {
 	osVersion   string // "": not known
 	memoryTotal uint64 // 0: not known
-	power
-}
-
-// merge returns the facts to offer: those the platform reports, else the
-// detected ones.
-func merge(p sys.PlatformFacts, detected facts) facts {
-	f := detected
-	if p.OSVersion != "" {
-		f.osVersion = p.OSVersion
-	}
-	if p.MemoryTotal != 0 {
-		f.memoryTotal = p.MemoryTotal
-	}
-	if p.PowerSource != "" {
-		f.source = p.PowerSource
-	}
-	if p.BatteryReported {
-		f.hasBattery, f.battery = p.Battery != nil, sysapi.Battery{}
-		if p.Battery != nil {
-			f.battery = *p.Battery
-		}
-	}
-
-	f.battery.Level = min(f.battery.Level, 100) / levelStep * levelStep
-	// note: a string8 holds 255 bytes; a longer one would fail the whole offering.
-	if len(f.osVersion) > math.MaxUint8 {
-		f.osVersion = ""
-	}
-	return f
+	power       power.State
 }
 
 // onlyLevelDiffers reports whether f and o differ in the battery level alone.
@@ -62,7 +23,7 @@ func (f facts) onlyLevelDiffers(o facts) bool {
 	if f == o {
 		return false
 	}
-	f.battery.Level = o.battery.Level
+	f.power.Battery.Level = o.power.Battery.Level
 	return f == o
 }
 
@@ -82,10 +43,10 @@ func (f facts) bundle() *astral.Bundle {
 			CPUCores:    astral.Uint16(min(runtime.NumCPU(), math.MaxUint16)),
 			MemoryTotal: astral.Uint64(f.memoryTotal),
 		},
-		&sysapi.PowerSource{Source: astral.String8(f.source)},
+		&sysapi.PowerSource{Source: astral.String8(f.power.Source)},
 	)
-	if f.hasBattery {
-		battery := f.battery
+	if f.power.HasBattery {
+		battery := f.power.Battery
 		list = append(list, &battery)
 	}
 	list = append(list, &sysapi.AstraldVersion{Version: astral.String8(core.BuildVersion())})

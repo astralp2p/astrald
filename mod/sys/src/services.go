@@ -27,9 +27,8 @@ var HostPlatform *sys.Platform
 // Prepare reads the device facts and registers the node as the provider of the
 // sys service.
 func (mod *Module) Prepare(context.Context) error {
-	mod.detected.osVersion, mod.detected.memoryTotal = detectSystem()
-	mod.detected.power = mod.detectPower()
-	first := merge(mod.platform.Facts(), mod.detected)
+	mod.device.detect()
+	first := mod.device.facts()
 	mod.offered.Store(&first)
 
 	if mod.Services == nil {
@@ -55,7 +54,7 @@ func (mod *Module) Evaluate(*astral.Identity, string) *services.Update {
 // why compare first: an answer that Changed prompts reaches every follower, even
 // when nothing differs.
 func (mod *Module) advertise() (held time.Duration) {
-	next, offered := merge(mod.platform.Facts(), mod.detected), *mod.offered.Load()
+	next, offered := mod.device.facts(), *mod.offered.Load()
 	if next == offered {
 		return 0
 	}
@@ -65,7 +64,7 @@ func (mod *Module) advertise() (held time.Duration) {
 		}
 	}
 
-	if next.battery.Level != offered.battery.Level {
+	if next.power.Battery.Level != offered.power.Battery.Level {
 		mod.levelAt = time.Now()
 	}
 	mod.offered.Store(&next)
@@ -89,12 +88,12 @@ func (mod *Module) follow(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-poll.C:
-			mod.detected.power = mod.detectPower()
-		case <-mod.platform.Changed():
+			mod.device.detectPower()
+		case <-mod.device.changed():
 		case <-due:
 			// why: a poll may be due at the same instant, so the last reading can be a
 			// poll interval old.
-			mod.detected.power = mod.detectPower()
+			mod.device.detectPower()
 		}
 	}
 }

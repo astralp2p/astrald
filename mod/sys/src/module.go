@@ -59,17 +59,12 @@ type Module struct {
 	// OpRegisterManager.
 	mu sync.Mutex
 
-	// platform holds the facts the host platform reports.
-	platform *sys.Platform
-	// detectPower reads the power state of the device.
-	detectPower func() power
-
 	// offered is what Evaluate answers; Prepare sets it before it registers.
 	offered atomic.Pointer[facts]
 
-	// note: Prepare sets these three, then Run alone uses them.
+	// note: Prepare uses these three, then Run alone does.
+	device       collector
 	registration services.Registration
-	detected     facts
 	levelAt      time.Time // the last offered change of the battery level
 }
 
