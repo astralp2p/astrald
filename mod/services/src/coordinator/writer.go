@@ -178,7 +178,8 @@ func (st *Stream) markWritten(out output) bool {
 }
 
 // recordTagged keeps the last available view written to a tagged stream, and
-// re-sends it when its provider's visibility changed while it was written.
+// re-sends it when its provider's visibility changed while it was written,
+// unless the stream may no longer see it.
 func (st *Stream) recordTagged(out output) {
 	if !st.tagged {
 		return
@@ -188,7 +189,8 @@ func (st *Stream) recordTagged(out output) {
 		return
 	}
 	st.written[out.key] = out.view
-	if out.open != st.c.isOpenKey(out.key) && st.follow {
+	open := st.c.isOpenKey(out.key)
+	if out.open != open && st.follow && st.allows(out.key.name, open) {
 		st.offer(out.key, out.view)
 	}
 }
