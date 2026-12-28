@@ -25,16 +25,20 @@ func TestFilesChangedOutsideStoreReachIt(t *testing.T) {
 }
 
 // TestWatchReopensAfterOverflow: the removal of /swarmstate raises more events
-// than the queue of the watch holds, so the node receives IN_Q_OVERFLOW and no
-// removal of a watched folder.
+// than the queue of the watch holds, so the node receives IN_Q_OVERFLOW in
+// place of the removals of the watched folders.
 func TestWatchReopensAfterOverflow(t *testing.T) {
-	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "", "vfs": "watch_queue_limit: 12\n"})
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "", "vfs": "watch_queue_limit: 24\n"})
 	n.Bootstrap("")
 	waitActiveContract(t, n)
 	requireOutsideChangesReachStore(t, n)
 
 	removeOutside(t, n, user.SwarmStateDir)
-	requireOutsideChangesReachStore(t, n)
+	// why more than once: the rescans the removal started cover the first
+	// changes without an open watch.
+	for range 3 {
+		requireOutsideChangesReachStore(t, n)
+	}
 }
 
 // TestFileWrittenBeforeItsAnchorIsAdmitted: an entry file written before the
