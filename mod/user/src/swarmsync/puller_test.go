@@ -274,7 +274,8 @@ func newPuller(set *localSet, clock *stepClock, peers ...*remotePeer) *Puller {
 		Read: func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 			return find(peer).read(ctx, ref)
 		},
-		Now: clock.now,
+		Now:   clock.now,
+		After: clock.after,
 	}
 }
 
@@ -795,6 +796,103 @@ func TestAnchorAddedByAnotherPullAdmitsAPendingEntry(t *testing.T) {
 		}
 		return read(ctx, from, ref)
 	}
+	requireHeldWhileOpen(t, p, set, peer)
+}
+
+// TestLiveEntriesDoNotReadRefusedOnesAgain: a peer lists more entries that are
+// never admitted than pending holds. Live entries are added without a read of
+// those, and a sweep reads each once.
+func TestLiveEntriesDoNotReadRefusedOnesAgain(t *testing.T) {
+	const live = 20
+	stuck := entries(0, 2*maxPending)
+	set := newLocalSet()
+	refuseAsNotYet(t, set, stuck)
+	peer := newRemotePeer(t, append(slices.Clone(stuck), entries(-live, 0)...)...)
+	peer.stream = make(chan *user.SwarmStateRef)
+	clock := newStepClock()
+	p := newPuller(set, clock, peer)
+	ctx, cancel := newContext(t).WithCancel()
+	done := make(chan error, 1)
+	go func() { done <- p.Pull(ctx, peer.identity) }()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	for _, id := range peer.order[:len(stuck)] {
+		peer.stream <- peer.refOf(id)
+	}
+	peer.stream <- nil
+	if got := clock.wait(t); got != sweepWaitFirst {
+		t.Fatalf("the first wait is %v; want %v", got, sweepWaitFirst)
+	}
+	for _, id := range peer.order[len(stuck):] {
+		peer.stream <- peer.refOf(id)
+	}
+	// note: a skipped ref is taken only once the ref before it is handled.
+	peer.stream <- peer.refOf(peer.order[len(stuck)])
+	if n, want := peer.readCount(), len(stuck)+live; n != want {
+		t.Fatalf("%v reads before the sweep; want %v, one per entry", n, want)
+	}
+
+	clock.step(t)
+	if got := clock.wait(t); got != 2*sweepWaitFirst {
+		t.Fatalf("the wait after a sweep that added nothing is %v; want %v", got, 2*sweepWaitFirst)
+	}
+	if n, want := peer.readCount(), len(stuck)+live+len(stuck)-maxPending; n != want {
+		t.Fatalf("%v reads after the sweep; want %v, one more per entry that is not pending", n, want)
+	}
+}
+
+// TestSweepAddsAnEntryWhoseAnchorArrivesLater: no ref of the peer follows the
+// anchor, so the sweep alone adds the entry.
+func TestSweepAddsAnEntryWhoseAnchorArrivesLater(t *testing.T) {
+	entry, anchor := testEntry(0), testEntry(1)
+	set := newLocalSet()
+	restOn(set, map[astral.ObjectID]astral.ObjectID{idOf(t, entry): idOf(t, anchor)})
+	peer := newRemotePeer(t, entry)
+	peer.stream = make(chan *user.SwarmStateRef)
+	clock := newStepClock()
+	ctx := newContext(t)
+	go newPuller(set, clock, peer).Pull(ctx, peer.identity)
+	peer.stream <- peer.refOf(peer.order[0])
+	peer.stream <- nil
+
+	clock.wait(t)
+	set.put(t, anchor)
+	clock.step(t)
+	for deadline := time.Now().Add(testTimeout); !set.has(peer.order[0]); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the entry is not added after its anchor")
+		}
+	}
+}
+
+// TestFailedAddLeavesNoEntryMarkedRefused: an Add that fails while the pending
+// entries are added again ends the pull; the next pull reads and adds them.
+func TestFailedAddLeavesNoEntryMarkedRefused(t *testing.T) {
+	waiting, anchor := entries(0, 8), testEntry(-1)
+	anchors := map[astral.ObjectID]astral.ObjectID{}
+	for _, obj := range waiting {
+		anchors[idOf(t, obj)] = idOf(t, anchor)
+	}
+	set := newLocalSet()
+	restOn(set, anchors)
+	refuse, failed := set.refuse, false
+	set.refuse = func(id astral.ObjectID) error {
+		if err := refuse(id); err != nil || id == idOf(t, anchor) || failed {
+			return err
+		}
+		failed = true
+		return errQuota
+	}
+	peer := newRemotePeer(t, append(waiting, anchor)...)
+	clock := newStepClock()
+	p := newPuller(set, clock, peer)
+	if err := p.Pull(newContext(t), peer.identity); !errors.Is(err, errQuota) {
+		t.Fatalf("Pull = %v; want %v", err, errQuota)
+	}
+	clock.advance(peerBackoff)
 	requireHeldWhileOpen(t, p, set, peer)
 }
 

@@ -230,6 +230,7 @@ func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 		Follow: mod.followSwarmStateOf,
 		Read:   mod.readSwarmStateOf,
 		Now:    mod.now,
+		After:  mod.after,
 	}
 }
 

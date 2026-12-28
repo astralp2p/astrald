@@ -30,6 +30,22 @@ const maxPending = 256
 // ErrNotYet nor ErrRejected.
 const peerBackoff = 30 * time.Second
 
+// sweepWaitFirst and sweepWaitMax bound the wait between two sweeps of the
+// entries refused as not yet. The wait doubles while the sweeps admit nothing.
+// why: a peer may list any number of entries this node never admits, such as
+// those of its former user, and a sweep reads them all again.
+const (
+	sweepWaitFirst = time.Second
+	sweepWaitMax   = 10 * time.Minute
+)
+
+// ready is the wait that has ended.
+var ready = func() <-chan time.Time {
+	c := make(chan time.Time)
+	close(c)
+	return c
+}()
+
 var (
 	// ErrNotYet marks an Add refusal of an entry whose anchor is not in the set
 	// yet, or whose kind the local kind table lacks.
@@ -64,6 +80,8 @@ type Puller struct {
 	Read func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error)
 	// Now is the clock of the peer backoff.
 	Now func() time.Time
+	// After is the timer of the sweeps.
+	After func(d time.Duration) <-chan time.Time
 
 	// rejected holds the entries Add rejected; they are never fetched again.
 	rejected sig.Set[astral.ObjectID]
@@ -91,28 +109,29 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 
 	refs, streamErr := p.Follow(ctx, peer)
 
-	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]entry{}, overflow: map[astral.ObjectID]*late{}, tried: p.Head()}
+	s := &pull{p: p, peer: peer, pending: map[astral.ObjectID]entry{}, overflow: map[astral.ObjectID]*user.SwarmStateRef{}, tried: p.Head(), wait: sweepWaitFirst}
 	defer s.end()
 	for {
-		var ref *user.SwarmStateRef
-		var open bool
+		var err error
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case ref, open = <-refs:
-		}
-
-		switch {
-		case !open:
-			return *streamErr
-		case ref == nil:
-			s.live = true
-		case s.wanted(ref):
-			if err := s.read(ctx, ref); err != nil {
-				return err
+		case <-s.due:
+			err = s.sweep(ctx)
+		case ref, open := <-refs:
+			switch {
+			case !open:
+				return *streamErr
+			case ref == nil:
+				s.live, s.due = true, ready
+			case s.wanted(ref):
+				err = s.read(ctx, ref)
+			}
+			if err == nil {
+				err = s.retry(ctx)
 			}
 		}
-		if err := s.settle(ctx); err != nil {
+		if err != nil {
 			return err
 		}
 		// why: only a new follow lists a failed entry again; ending after the
@@ -120,19 +139,18 @@ func (p *Puller) Pull(ctx *astral.Context, peer *astral.Identity) error {
 		if s.live && s.notRead != nil {
 			return s.notRead
 		}
+		if s.live && s.due == nil && len(s.pending)+len(s.overflow) > 0 {
+			s.due = p.After(s.wait)
+			s.wait = min(2*s.wait, sweepWaitMax)
+		}
 	}
 }
 
-// entry is an entry Add refused as not yet, with its ref.
+// entry is an entry Add refused as not yet, with its ref and the Head at which
+// Add last refused it.
 type entry struct {
-	ref *user.SwarmStateRef
-	obj astral.Object
-}
-
-// late is a ref of an entry that pending does not hold, and the Head at which
-// the entry was last refused or read.
-type late struct {
 	ref  *user.SwarmStateRef
+	obj  astral.Object
 	head uint64
 }
 
@@ -144,10 +162,22 @@ type pull struct {
 	// why in memory: an anchor later in the stream admits them without a refetch.
 	pending map[astral.ObjectID]entry
 	// overflow holds the refs of the not-yet entries that pending does not: those
-	// refused while it was full, and those an earlier pull left refused.
-	// why: the stream lists an ID once, so settle alone reads such an entry again
+	// refused while it was full, and those an earlier pull left refused. notYet
+	// holds the Head of each.
+	// why: the stream lists an ID once, so a sweep alone reads such an entry again
 	// while the follow stays open.
-	overflow map[astral.ObjectID]*late
+	overflow map[astral.ObjectID]*user.SwarmStateRef
+	// queue holds the overflow entries the running sweep has yet to read.
+	queue []astral.ObjectID
+	// admitted counts the entries this pull added.
+	admitted int
+	// progress is set once the running sweep has added an entry.
+	progress bool
+	// due starts the next step of a sweep. It is nil in the snapshot, and while no
+	// entry waits.
+	due <-chan time.Time
+	// wait is the next wait between two sweeps.
+	wait time.Duration
 	// tried is the Head at which every pending entry was last added.
 	tried uint64
 	// live is set once the snapshot has ended.
@@ -168,58 +198,63 @@ func (s *pull) wanted(ref *user.SwarmStateRef) bool {
 	}
 	head, ok := s.p.notYet.Get(*id)
 	if ok && head == s.p.Head() {
-		s.overflow[*id] = &late{ref: ref, head: head}
+		s.overflow[*id] = ref
 		return false
 	}
 	return true
 }
 
-// settle adds the not-yet entries again until Head no longer moves: the pending
-// ones at each call, and past the snapshot those of overflow too.
+// sweep runs one step of a sweep, which adds the entries refused as not yet
+// again once Head has moved since: it starts one, or reads the next entry of the
+// queue. A sweep that added an entry is followed at once by another.
 //
-// why after every ref: another pull may have added the anchor that this peer
-// listed, so no Read of this pull follows it.
-// why overflow only past the snapshot: each pass reads every entry of it from
-// the peer, and the snapshot may still list the anchor.
-func (s *pull) settle(ctx *astral.Context) error {
-	for {
-		if err := s.retry(ctx); err != nil {
-			return err
-		}
-		if !s.live {
-			return nil
-		}
-		read, err := s.readOverflow(ctx)
-		if err != nil || !read {
-			return err
+// why past the snapshot only: the snapshot may still list the anchor.
+// why one entry a step: a sweep may be long, and the live refs must not wait for
+// its end.
+// why also while pending is full: an overflow entry may be the anchor of those
+// it holds.
+func (s *pull) sweep(ctx *astral.Context) error {
+	before := s.admitted
+	if len(s.queue) == 0 {
+		s.progress = false
+		s.enqueue()
+	} else {
+		id := s.queue[0]
+		s.queue = s.queue[1:]
+		if ref, ok := s.overflow[id]; ok && !s.p.Has(&id) {
+			if err := s.read(ctx, ref); err != nil {
+				return err
+			}
 		}
 	}
+	if err := s.retry(ctx); err != nil {
+		return err
+	}
+	if s.admitted != before {
+		s.progress = true
+		s.wait = sweepWaitFirst
+	}
+
+	s.due = nil
+	if len(s.queue) > 0 || s.progress {
+		s.due = ready
+	}
+	return nil
 }
 
-// readOverflow reads each overflow entry again that was last refused or read at
-// another Head, and reports whether it read one. It drops an entry the local
-// set holds or rejected.
-//
-// why the Head is recorded before the Read: a peer that withholds an entry is
-// asked for it again only once Head moves, so the loop of settle ends.
-// why also while pending is full: the entry may be the anchor of those it holds.
-func (s *pull) readOverflow(ctx *astral.Context) (read bool, err error) {
-	for id, l := range s.overflow {
-		head := s.p.Head()
-		switch {
-		case s.p.Has(&id) || s.p.rejected.Contains(id):
+// enqueue puts in the queue each overflow entry that was last refused at another
+// Head. It drops an entry the local set holds or rejected.
+func (s *pull) enqueue() {
+	head := s.p.Head()
+	for id := range s.overflow {
+		if s.p.Has(&id) || s.p.rejected.Contains(id) {
 			delete(s.overflow, id)
 			continue
-		case l.head == head:
-			continue
 		}
-		l.head = head
-		read = true
-		if err := s.read(ctx, l.ref); err != nil {
-			return read, err
+		if at, ok := s.p.notYet.Get(id); !ok || at != head {
+			s.queue = append(s.queue, id)
 		}
 	}
-	return read, nil
 }
 
 // read reads the entry ref names from the peer and adds it.
@@ -271,6 +306,8 @@ func (s *pull) add(ctx *astral.Context, e entry) error {
 	}
 	if errors.Is(err, ErrRejected) {
 		_ = s.p.rejected.Add(id)
+	} else {
+		s.admitted++
 	}
 	delete(s.pending, id)
 	delete(s.overflow, id)
@@ -280,23 +317,25 @@ func (s *pull) add(ctx *astral.Context, e entry) error {
 
 // hold keeps e, which Add refused as not yet at head, for the rest of the
 // pull. Once maxPending entries are held, it records its ID in notYet and its
-// ref in overflow instead: this pull reads it again past the snapshot once Head
-// moves (readOverflow), and a later pull once Head moves.
+// ref in overflow instead: a sweep of this pull reads it again once Head moves,
+// and so does a later pull.
 func (s *pull) hold(e entry, head uint64) {
 	id := *e.ref.ID
 	if _, held := s.pending[id]; !held && len(s.pending) >= maxPending {
 		s.p.notYet.Replace(id, head)
-		s.overflow[id] = &late{ref: e.ref, head: head}
+		s.overflow[id] = e.ref
 		return
 	}
 	delete(s.overflow, id)
+	e.head = head
 	s.pending[id] = e
 }
 
-// end remembers the entries still pending with the Head they were last
-// added at, so later pulls skip them until the local set grows.
+// end remembers the entries still pending with the Head each was last refused
+// at, so later pulls skip them until the local set grows.
+// why not tried: a failed Add ends retry before it reaches every entry.
 func (s *pull) end() {
-	for id := range s.pending {
-		s.p.notYet.Replace(id, s.tried)
+	for id, e := range s.pending {
+		s.p.notYet.Replace(id, e.head)
 	}
 }
