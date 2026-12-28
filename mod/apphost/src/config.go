@@ -63,7 +63,11 @@ func defaultConfig() Config {
 		// Exposing the HTTP API beyond the host is an explicit `bind_http`.
 		BindHTTP: "tcp:127.0.0.1:8624",
 		Tokens:   map[string]string{},
-		Workers:  32,
+		// why 256: a connection holds its worker until it closes, and the apps of an
+		// ordinary desktop hold more than 32 at once.
+		// note: a connection past the last worker waits with no greeting and no log
+		// line until another one closes.
+		Workers: 256,
 		// why so few: a fresh node only appoints a manager, and an unclaimed node
 		// only claims, registers apps and lets them serve; a claimed node leaves the
 		// decision to authorization.

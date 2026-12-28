@@ -1,6 +1,7 @@
 package apphost_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
+	apphostmod "github.com/astralp2p/astrald/mod/apphost"
 	authmod "github.com/astralp2p/astrald/mod/auth"
 	secp256k1mod "github.com/astralp2p/astrald/mod/secp256k1"
 )
@@ -129,6 +131,59 @@ func TestRegisterTwiceWithOneNonceIsOneAppAcrossRestart(t *testing.T) {
 	}
 	if got := registeredApps(t, n); got != 1 {
 		t.Fatalf("%v minted %d apps; want 1", n.Identity(), got)
+	}
+}
+
+// TestRegisterRefusesTheNonceOfADeletedTokenAcrossRestart: once
+// apphost.delete_token deleted the token of an app, a call with the nonce of
+// the app's request is declined, also after a restart, and the app holds no
+// token.
+func TestRegisterRefusesTheNonceOfADeletedTokenAcrossRestart(t *testing.T) {
+	const nonce = "k7m2q5x9r3v4n8p1w6c0h2j5t9"
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
+	n.Bootstrap("")
+	token := registerOn(t, n, nonce)
+	deleteToken(t, n, token)
+
+	for _, when := range []string{"after the deletion", "after a restart"} {
+		if again, err := register(n, nonce); !errors.Is(err, apphostmod.ErrRegistrationDeclined) {
+			t.Fatalf("%v, the nonce received %v, %v; want %v", when, again, err, apphostmod.ErrRegistrationDeclined)
+		}
+		if when == "after the deletion" {
+			n.Restart()
+		}
+	}
+
+	tokens, err := n.Modules().Find("apphost").(interface {
+		ListAccessTokens() ([]*apphost.AccessToken, error)
+	}).ListAccessTokens()
+	if err != nil {
+		t.Fatalf("list the tokens: %v", err)
+	}
+	for _, held := range tokens {
+		if held.Identity.IsEqual(token.Identity) {
+			t.Fatalf("the app %v still holds a token", token.Identity)
+		}
+	}
+	if got := registeredApps(t, n); got != 1 {
+		t.Fatalf("%v minted %d apps; want 1", n.Identity(), got)
+	}
+}
+
+// deleteToken deletes token with apphost.delete_token on n, as the node.
+func deleteToken(t *testing.T, n *nodetest.Node, token *apphost.AccessToken) {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+
+	ch, err := core.NewClientAs(n.Node, n.Identity()).WithTarget(n.Identity()).
+		QueryChannel(ctx, "apphost.delete_token", query.Args{"token": token.Token})
+	if err != nil {
+		t.Fatalf("query apphost.delete_token: %v", err)
+	}
+	defer ch.Close()
+	if err = ch.Switch(channel.ExpectAck, channel.PassErrors, channel.WithContext(ctx)); err != nil {
+		t.Fatalf("apphost.delete_token: %v", err)
 	}
 }
 
