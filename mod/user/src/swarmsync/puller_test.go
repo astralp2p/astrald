@@ -418,55 +418,6 @@ func TestPullDoesNotRefetchRejectedID(t *testing.T) {
 	}
 }
 
-func TestPollWatcherFiresAfterIntervalWithJitter(t *testing.T) {
-	clock := newStepClock()
-	// why a buffer of 2: a second call after one wait stays counted until the
-	// check at the next wait.
-	changed := make(chan struct{}, 2)
-	ctx := newContext(t)
-	ctx, cancel := ctx.WithCancel()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		Poll(ctx, clock.after, func() { changed <- struct{}{} })
-	}()
-
-	waits := map[time.Duration]bool{}
-	for range 10 {
-		d := clock.wait(t)
-		if d < PollInterval || d >= PollInterval+PollInterval/10 {
-			t.Fatalf("waited %v; want from %v up to 10 %% more", d, PollInterval)
-		}
-		waits[d] = true
-		// note: Poll starts a wait only once changed has returned, so every
-		// call of the last wait is counted here.
-		if n := len(changed); n != 0 {
-			t.Fatalf("changed was called %v times before the wait ended; want 0", n)
-		}
-
-		clock.step(t)
-		select {
-		case <-changed:
-		case <-time.After(testTimeout):
-			t.Fatal("changed was not called after the wait")
-		}
-	}
-	if len(waits) < 2 {
-		t.Fatal("every wait was the same; want jitter")
-	}
-
-	clock.wait(t)
-	if n := len(changed); n != 0 {
-		t.Fatalf("changed was called %v more times after the last wait; want once per wait", n)
-	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(testTimeout):
-		t.Fatal("Poll did not return after ctx ended")
-	}
-}
-
 func TestPullStopsOnCtx(t *testing.T) {
 	early, live := testEntry(0), testEntry(1)
 	set := newLocalSet()
@@ -519,7 +470,7 @@ func TestPullDoesNotRefetchIDsRefusedForQuotaWithinInterval(t *testing.T) {
 	if err := p.Pull(ctx, peer.identity); !errors.Is(err, errQuota) {
 		t.Fatalf("Pull returned %v; want the Add error", err)
 	}
-	clock.advance(PollInterval - time.Second)
+	clock.advance(peerBackoff - time.Second)
 	if err := p.Pull(ctx, peer.identity); !errors.Is(err, ErrBackedOff) {
 		t.Fatalf("Pull within the interval returned %v; want ErrBackedOff", err)
 	}
@@ -558,7 +509,7 @@ func TestPullBacksOffWhenStoreIsFull(t *testing.T) {
 		t.Fatal("the peer's stream is still open after the pull stopped")
 	}
 
-	clock.advance(PollInterval - time.Second)
+	clock.advance(peerBackoff - time.Second)
 	if err := p.Pull(ctx, full.identity); !errors.Is(err, ErrBackedOff) {
 		t.Fatalf("Pull within the interval returned %v; want ErrBackedOff", err)
 	}

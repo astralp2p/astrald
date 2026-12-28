@@ -312,10 +312,21 @@ func requestOfNode(t *testing.T, ctx *astral.Context, n *nodetest.Node) *user.Si
 	return signed
 }
 
-// plantEntry writes obj into its kind folder in the files of the SwarmState
-// of n, as a root caller of its VFS can, rescans the set and returns the ID
-// of obj.
+// plantEntry writes obj into the files of the SwarmState of n (writeOutside),
+// rescans the set and returns the ID of obj.
 func plantEntry(t *testing.T, ctx *astral.Context, n *nodetest.Node, obj astral.Object) *astral.ObjectID {
+	t.Helper()
+
+	id := writeOutside(t, ctx, n, obj)
+	if err := swarmStoreOf(t, n).Rescan(ctx); err != nil {
+		t.Fatalf("rescan: %v", err)
+	}
+	return id
+}
+
+// writeOutside writes obj into its kind folder in the files of the SwarmState
+// of n, as a root caller of its VFS can, and returns the ID of obj.
+func writeOutside(t *testing.T, ctx *astral.Context, n *nodetest.Node, obj astral.Object) *astral.ObjectID {
 	t.Helper()
 
 	data, err := astral.EncodeBytes(obj, astral.Canonical())
@@ -328,9 +339,6 @@ func plantEntry(t *testing.T, ctx *astral.Context, n *nodetest.Node, obj astral.
 	}
 	if _, err := swarmFilesOf(t, n).Write(ctx, swarmstate.Name(*id, obj), data); err != nil {
 		t.Fatalf("write %v into the files: %v", id, err)
-	}
-	if err := swarmStoreOf(t, n).Rescan(ctx); err != nil {
-		t.Fatalf("rescan: %v", err)
 	}
 	return id
 }

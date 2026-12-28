@@ -13,6 +13,12 @@ func (mod *Module) SwarmFilesForTest() swarmstate.Files {
 	return swarmFiles{node: mod.node, repos: mod.Objects, kinds: mod.kinds.swarm.Names()}
 }
 
+// WatchSwarmFilesForTest opens a second watch on the files of the SwarmState of
+// the node.
+func (mod *Module) WatchSwarmFilesForTest(ctx *astral.Context, changed func()) error {
+	return mod.watchSwarmFiles(ctx, changed)
+}
+
 // SwarmStoreForTest returns the SwarmState of the node.
 func (mod *Module) SwarmStoreForTest() *swarmstate.Store {
 	return mod.swarmState

@@ -17,8 +17,7 @@ never loads it. The session view comes from `tests/e2e/internal/provider`.
 ## What a plant is
 
 No op adds an arbitrary entry to a set. A node indexes files written outside
-Add at its next rescan (`swarmsync.Poll`, every `PollInterval`, 30 s with
-jitter) and at its start. A scenario writes an entry into the `/swarmstate`
+Add about 1 s after the write (`vfs.watch`) and at its start. A scenario writes an entry into the `/swarmstate`
 folder of a node with `vfs.write`, as the holder of the node's token, and
 restarts the node, so `Load` re-checks the files at once and admits each entry
 or drops it by its anchor.

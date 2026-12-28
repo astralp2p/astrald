@@ -171,6 +171,7 @@ func newSwarmSyncFixture(t *testing.T) *swarmSyncFixture {
 	f.mod.now = func() time.Time { return time.Unix(0, 0) }
 	f.mod.ready = make(chan struct{})
 	close(f.mod.ready)
+	f.mod.swarmFilesChanged = sig.New()
 	f.setStore(f.mod.swarmState)
 	return f
 }
@@ -272,7 +273,10 @@ func TestSelfChangeCallsRescanPeerCallsPull(t *testing.T) {
 	pulled := nodeContract(f.userID, astral.GenerateIdentity())
 	p := f.linkedPeer(t, pulled)
 
+	go f.mod.rescanSwarmState(f.mod.ctx)
 	f.mod.swarmChanged(f.nodeID)
+	f.clock.wait(t)
+	f.clock.step(t)
 	f.requireStored(t, written)
 
 	writtenLater := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
@@ -631,23 +635,209 @@ func TestFollowBackoffResetsAfterHealthyFollow(t *testing.T) {
 	}
 }
 
-// TestPollRescansFileWrittenOutsideAdd: the poll waits PollInterval plus up to
-// 10 % jitter, and the rescan after that wait indexes a file written outside
-// Add.
-func TestPollRescansFileWrittenOutsideAdd(t *testing.T) {
+// passClock is a clock on which every wait ends at once. waits records them.
+type passClock struct {
+	mu    sync.Mutex
+	waits []time.Duration
+}
+
+func (c *passClock) after(d time.Duration) <-chan time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waits = append(c.waits, d)
+	fired := make(chan time.Time, 1)
+	fired <- time.Time{}
+	return fired
+}
+
+func (c *passClock) count(d time.Duration) (n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, w := range c.waits {
+		if w == d {
+			n++
+		}
+	}
+	return n
+}
+
+// TestEachWatchRetryRescans: while no watch opens, each retry waits the swarm
+// retry backoff and rescans the files. A lost watch starts the backoff anew.
+func TestEachWatchRetryRescans(t *testing.T) {
 	f := newSwarmSyncFixture(t)
-	written := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
-	go f.mod.pollSwarmState(f.mod.ctx)
-
-	d := f.clock.wait(t)
-	if d < swarmsync.PollInterval || d >= swarmsync.PollInterval+swarmsync.PollInterval/10 {
-		t.Fatalf("the poll waited %v; want from %v up to 10 %% more", d, swarmsync.PollInterval)
+	clock := &passClock{}
+	f.mod.after = clock.after
+	opens, fail := make(chan struct{}), make(chan error)
+	f.mod.watchSwarmFiles = func(*astral.Context, func()) error {
+		opens <- struct{}{}
+		return <-fail
 	}
-	if f.mod.swarmState.Has(written) {
-		t.Fatal("the file was indexed before the poll's wait ended")
+	go f.mod.rescanSwarmState(f.mod.ctx)
+	go f.mod.watchSwarmState(f.mod.ctx)
+
+	<-opens
+	for _, delay := range []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second} {
+		written := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
+		fail <- errors.New("test: no watch opens")
+		<-opens
+		f.requireStored(t, written)
+		if n := clock.count(delay); n != 0 {
+			t.Fatalf("waited %v %v times before the watch failed again; want 0", delay, n)
+		}
+	}
+	if n := clock.count(4 * time.Second); n != 1 {
+		t.Fatalf("the third retry waited 4 s %v times; want 1", n)
 	}
 
+	fail <- errSwarmWatchLost
+	<-opens
+	if n := clock.count(8 * time.Second); n != 0 {
+		t.Fatal("the retry after a lost watch waited 8 s; want the backoff to start anew")
+	}
+}
+
+// TestWatchEndsWithContext: the end of the context ends the watch and opens no
+// new one.
+func TestWatchEndsWithContext(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	ctx, cancel := f.mod.ctx.WithCancel()
+	opened := make(chan struct{}, 2)
+	f.mod.watchSwarmFiles = func(ctx *astral.Context, _ func()) error {
+		opened <- struct{}{}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.mod.watchSwarmState(ctx)
+	}()
+
+	<-opened
+	cancel()
+	requireDone(t, done)
+	if len(opened) != 0 {
+		t.Fatal("the watch reopened after its context ended")
+	}
+}
+
+// listCounter counts the listings of the files, one per rescan.
+type listCounter struct {
+	*memFiles
+	lists atomic.Int32
+}
+
+func (f *listCounter) List(ctx *astral.Context) ([]string, error) {
+	f.lists.Add(1)
+	return f.memFiles.List(ctx)
+}
+
+// TestBurstSharesOneRescanPerSecond: the reports of a burst share the rescan
+// after one wait, and the reports during that wait share one more after another.
+func TestBurstSharesOneRescanPerSecond(t *testing.T) {
+	f := newSwarmSyncFixture(t)
+	files := &listCounter{memFiles: f.files}
+	f.setStore(f.mod.newSwarmState(files))
+	go f.mod.rescanSwarmState(f.mod.ctx)
+
+	f.mod.swarmChanged(f.nodeID)
+	for want := range int32(2) {
+		if d := f.clock.wait(t); d != time.Second {
+			t.Fatalf("waited %v before the rescan; want 1s", d)
+		}
+		if n := files.lists.Load(); n != want {
+			t.Fatalf("listed the files %v times before the wait ended; want %v", n, want)
+		}
+		if want == 0 {
+			for range 20 {
+				f.mod.swarmChanged(f.nodeID)
+			}
+		}
+		f.clock.step(t)
+	}
+	f.requireNoWait(t)
+	if n := files.lists.Load(); n != 2 {
+		t.Fatalf("listed the files %v times; want 2", n)
+	}
+}
+
+// refusingFiles refuses every write while refuse is set.
+type refusingFiles struct {
+	*memFiles
+	refuse atomic.Bool
+}
+
+func (f *refusingFiles) Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
+	if f.refuse.Load() {
+		return nil, swarmstate.ErrFull
+	}
+	return f.memFiles.Write(ctx, name, data)
+}
+
+// newRefusedWriteBack returns a fixture whose rescan cannot write back a removed
+// file, after the first rescan, with the files and the name of the file.
+func newRefusedWriteBack(t *testing.T) (*swarmSyncFixture, *refusingFiles, string) {
+	t.Helper()
+	f := newSwarmSyncFixture(t)
+	files := &refusingFiles{memFiles: f.files}
+	f.setStore(f.mod.newSwarmState(files))
+	entry := nodeContract(f.userID, astral.GenerateIdentity())
+	id, err := f.mod.swarmState.Add(f.mod.ctx, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := swarmstate.Name(*id, entry)
+	f.files.remove(name)
+	files.refuse.Store(true)
+
+	go f.mod.rescanSwarmState(f.mod.ctx)
+	f.mod.swarmChanged(f.nodeID)
+	f.stepWait(t, swarmRescanWait)
+	return f, files, name
+}
+
+// stepWait requires that the next wait is want, and ends it.
+func (f *swarmSyncFixture) stepWait(t *testing.T, want time.Duration) {
+	t.Helper()
+	if d := f.clock.wait(t); d != want {
+		t.Fatalf("waited %v; want %v", d, want)
+	}
 	f.clock.step(t)
+}
+
+// TestFailedWriteBackIsRetried: a write-back that fails runs again after the
+// swarm retry backoff without a new report, until it succeeds.
+func TestFailedWriteBackIsRetried(t *testing.T) {
+	f, files, name := newRefusedWriteBack(t)
+
+	for _, retry := range []time.Duration{time.Second, 2 * time.Second} {
+		f.stepWait(t, retry)
+		f.stepWait(t, swarmRescanWait)
+	}
+	// why after the wait started: the rescan before it still needs the refusal.
+	if d := f.clock.wait(t); d != 4*time.Second {
+		t.Fatalf("waited %v for the third retry; want 4s", d)
+	}
+	files.refuse.Store(false)
+	f.clock.step(t)
+	f.stepWait(t, swarmRescanWait)
+	f.requireNoWait(t)
+	if _, err := f.files.Read(f.mod.ctx, name); err != nil {
+		t.Fatalf("the removed file is not back: %v", err)
+	}
+}
+
+// TestFailingFileDelaysNoOtherFile: a report ends the wait for the retry of a
+// file that keeps failing, so another file is indexed after swarmRescanWait.
+func TestFailingFileDelaysNoOtherFile(t *testing.T) {
+	f, _, _ := newRefusedWriteBack(t)
+	if d := f.clock.wait(t); d != swarmRetryFirst {
+		t.Fatalf("waited %v for the retry; want %v", d, swarmRetryFirst)
+	}
+
+	written := f.files.put(t, nodeContract(f.userID, astral.GenerateIdentity()))
+	f.mod.swarmChanged(f.nodeID)
+	f.stepWait(t, swarmRescanWait)
 	f.requireStored(t, written)
 }
 

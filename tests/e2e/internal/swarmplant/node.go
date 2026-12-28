@@ -4,9 +4,9 @@
 // what a node's set holds.
 //
 // why a plant: no op adds an arbitrary entry to a set. A node indexes files
-// written outside Add at its next rescan (swarmsync.Poll, every PollInterval)
-// and at its start, so a scenario plants entries into a node and restarts it,
-// and Load re-checks them at once.
+// written outside Add about 1 s after the write (vfs.watch) and at its start,
+// so a scenario plants entries into a node and restarts it, and Load re-checks
+// them at once.
 // note: nothing here is a test; a scenario's driver and oracle call it. The
 // session view comes from the provider package.
 package swarmplant

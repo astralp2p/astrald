@@ -26,13 +26,17 @@ const MaxSize = 64 << 10
 // why: a peer can list any number of them, and each retry adds every one again.
 const maxPending = 256
 
+// peerBackoff is the backoff of a peer after an Add error that was neither
+// ErrNotYet nor ErrRejected.
+const peerBackoff = 30 * time.Second
+
 var (
 	// ErrNotYet marks an Add refusal of an entry whose anchor is not in the set
 	// yet, or whose kind the local kind table lacks.
 	ErrNotYet = errors.New("entry not admissible yet")
 	// ErrRejected marks an Add refusal that the entry's own bytes decide.
 	ErrRejected = errors.New("entry rejected")
-	// ErrBackedOff refuses a pull from a peer within PollInterval of an Add
+	// ErrBackedOff refuses a pull from a peer within peerBackoff of an Add
 	// error that was neither ErrNotYet nor ErrRejected.
 	ErrBackedOff = errors.New("peer backed off")
 	// ErrNotRead ends a pull in which a Read failed, so the follow reopens.
@@ -246,7 +250,7 @@ func (s *pull) add(ctx *astral.Context, e entry) error {
 		return nil
 	case err != nil && !errors.Is(err, ErrRejected):
 		// why: a full store or a failing disk refuses the next entries too.
-		s.p.backoff.Replace(s.peer.String(), s.p.Now().Add(PollInterval))
+		s.p.backoff.Replace(s.peer.String(), s.p.Now().Add(peerBackoff))
 		return err
 	}
 	if errors.Is(err, ErrRejected) {
