@@ -89,7 +89,7 @@ func (st *Stream) requests(service string) bool {
 // offerFrom queues a view a local binding answered, unless the caller may not
 // see the binding's offering.
 func (st *Stream) offerFrom(b *Binding, service string, k offeringKey, u *services.Update) {
-	if st.filter != nil && !st.filter.Allows(service, st.c.isOpen(b, service)) {
+	if !st.allows(service, st.c.isOpen(b, service)) {
 		st.hide(k)
 		return
 	}

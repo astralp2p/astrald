@@ -21,8 +21,8 @@ the app's hosted identity contract, which node2 issues and node1 receives by
 the swarm state sync alone (as app-query). The driver waits until
 apphost.hosts on node1 names node2 for the app.
 
-why the controls: node1 asks node2 nodes.links and user.info as itself, over
-apphost, in this run. Both answer node1, so a refusal of the agent's tool is
+why the controls: node1 asks node2 nodes.links and user.list_siblings as itself,
+over apphost, in this run. Both answer node1, so a refusal of the agent's tool is
 evidence about the caller node2 read, and not about the op or the link.
 
 why the wait for the host: node2 admits a relay query naming the agent only
@@ -102,8 +102,8 @@ async def prepare(n1: dict, n2: dict, made: dict) -> dict:
             f"mcp.create_agent?alias={AGENT_ALIAS}&out=json"))[0]
         links = await jsonops.stream(c, "nodes.links?out=json",
                                      target=n2["identity"])
-        info = await jsonops.value(c, "user.info?out=json",
-                                   target=n2["identity"])
+        siblings = await jsonops.stream(c, "user.list_siblings?out=json",
+                                        target=n2["identity"])
         app_hosts = await hosts_of(c, made["app"], n2["identity"])
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
         hosts = await hosts_of(c, agent["identity"], n1["identity"])
@@ -111,7 +111,7 @@ async def prepare(n1: dict, n2: dict, made: dict) -> dict:
             "app": made["app"].lower(), "app_token": app.token,
             "hosts": hosts, "app_hosts": app_hosts,
             "control_links": len(links),
-            "control_info": bool(info.get("ContractID"))}
+            "control_siblings": len(siblings)}
 
 
 def call_tools(n1: dict, token: str) -> dict:

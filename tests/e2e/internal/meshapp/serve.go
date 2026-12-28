@@ -113,8 +113,8 @@ func registerApp(ctx *astral.Context, e env) (*provider.App, error) {
 // opens the app's follow; nil when the environment names none, and the app
 // follows as itself.
 //
-// why: no contract grants an app discovery, so an app follows only what its
-// own node's standing shows it; the User sees every node's providers.
+// why: no contract grants an app discovery, so an app's follow opens with a
+// services.not_granted; the User's opens with none.
 func followerClient(e env) *astrald.Client {
 	if e.answerToken == "" {
 		return nil

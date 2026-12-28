@@ -86,9 +86,9 @@ func causeName(c services.RemovalCause) string {
 // followClient is the client the follow opens with: the User's when the
 // environment names one, the app's otherwise.
 //
-// why the User: no contract grants an app DiscoverServiceAction, and an app
-// hosted on a Member is no swarm caller on the other nodes, so only the User
-// sees the other nodes' providers; the calls stay the app's.
+// why the User: the User holds DiscoverServiceAction for every service, so its
+// follow opens with no services.not_granted; an app is always named in one. The
+// calls stay the app's.
 func (m *mesh) followClient() *astrald.Client {
 	if m.follower != nil {
 		return m.follower

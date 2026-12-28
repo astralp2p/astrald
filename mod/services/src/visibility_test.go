@@ -22,9 +22,9 @@ import (
 type clauseAuth struct {
 	authmod.Module
 	powerAuth
-	nodes []*astral.Identity
 
 	mu        sync.Mutex
+	nodes     []*astral.Identity
 	clauses   map[string]bool
 	refused   map[string]bool // action type → refused
 	block     chan struct{}
@@ -35,6 +35,13 @@ func (a *clauseAuth) revoke(actor *astral.Identity, service string, node *astral
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.clauses, clauseKeyOf(actor, service, node))
+}
+
+// setDiscoverers replaces the nodes that may discover every service.
+func (a *clauseAuth) setDiscoverers(nodes ...*astral.Identity) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.nodes = nodes
 }
 
 func (a *clauseAuth) refuse(actionType string) {
@@ -116,11 +123,11 @@ func (a *clauseAuth) Authorize(_ *astral.Context, action authapi.Authorizable) b
 	if !ok {
 		return true
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if slices.ContainsFunc(a.nodes, d.Actor().IsEqual) {
 		return true
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	return a.clauses[clauseKeyOf(d.Actor(), string(d.Service), d.NodeID)]
 }
 
@@ -218,9 +225,9 @@ func TestPrivateProviderNeedsAClause(t *testing.T) {
 // A discovery without names returns exactly what the caller may see: open
 // providers for a swarm app, plus the private ones it holds clauses for.
 //
-// note: A is a manager in B's swarm, because only a manager carries
-// a discovery without names (TestManagerCarrierDiscoversWithoutNames). B
-// sends A every offering, and A filters them for its caller.
+// note: A is a manager in B's swarm, because only a manager receives private
+// offerings in a discovery without names (TestCarryWithoutNamesReadsTheRole).
+// B sends A every offering, and A filters them for its caller.
 func TestDiscoverWithoutNamesShowsWhatTheCallerMaySee(t *testing.T) {
 	v := newVisibilitySwarm()
 	v.auth.setPowers(v.a.node.Identity(), managerRole)
