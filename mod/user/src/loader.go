@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
+	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/assets"
 	"github.com/astralp2p/astrald/mod/user"
@@ -21,6 +22,8 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 		ready:  make(chan struct{}),
 		now:    time.Now,
 		after:  time.After,
+
+		swarmFilesChanged: sig.New(),
 	}
 	mod.reactors = newSwarmReactors(log)
 

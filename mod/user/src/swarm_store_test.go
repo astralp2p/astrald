@@ -210,8 +210,9 @@ func TestRemovedExpulsionFileKeepsTheBan(t *testing.T) {
 	name := swarmstate.Name(*ban, expulsion)
 
 	f.files.remove(name)
-	f.mod.after = (&passClock{}).after
-	f.mod.rescanSwarmState()
+	if err := f.mod.swarmState.Rescan(f.mod.ctx); err != nil {
+		t.Fatalf("Rescan: %v", err)
+	}
 	if _, err := f.mod.swarmState.Add(f.mod.ctx, sampleSignedValid(f.userID, astral.GenerateIdentity())); err != nil {
 		t.Fatalf("Add the next ban: %v", err)
 	}

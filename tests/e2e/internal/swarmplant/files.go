@@ -17,7 +17,7 @@ const dir = "/swarmstate"
 
 // Plant writes the entry into the files of the swarm state of n, as a root
 // caller of its VFS can, and returns the ID the file is named by. The set of n
-// holds the entry only after n restarts and its set admits it.
+// holds the entry once n rescans its files or restarts, and its set admits it.
 //
 // note: it stores no entry in the set, so nothing here checks an anchor or a
 // signature.

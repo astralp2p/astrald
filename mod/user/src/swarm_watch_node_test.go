@@ -7,11 +7,18 @@ import (
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core/nodetest"
+	usersrc "github.com/astralp2p/astrald/mod/user/src"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
 // outsideLimit bounds the time from a change outside the store to its effect.
 const outsideLimit = 5 * time.Second
+
+// quietWait outlasts the rescans and the reopen of the watch that an earlier
+// change started.
+//
+// why: such a rescan finds the next change too, so a dead watch would pass.
+const quietWait = 4 * time.Second
 
 // TestFilesChangedOutsideStoreReachIt: a node indexes an entry file written
 // outside its store and writes back a removed one, also after the removal of
@@ -34,11 +41,7 @@ func TestWatchReopensAfterOverflow(t *testing.T) {
 	requireOutsideChangesReachStore(t, n)
 
 	removeOutside(t, n, user.SwarmStateDir)
-	// why more than once: the rescans the removal started cover the first
-	// changes without an open watch.
-	for range 3 {
-		requireOutsideChangesReachStore(t, n)
-	}
+	requireOutsideChangesReachStore(t, n)
 }
 
 // TestFileWrittenBeforeItsAnchorIsAdmitted: an entry file written before the
@@ -62,6 +65,23 @@ func TestFileWrittenBeforeItsAnchorIsAdmitted(t *testing.T) {
 	requireSoon(t, "the request is admitted after its anchor", func() bool { return store.Has(early) })
 }
 
+// TestWatchReportsOnceEveryFolderIsWatched: a new watch reports without a
+// change, so the changes made before it opened are found.
+func TestWatchReportsOnceEveryFolderIsWatched(t *testing.T) {
+	n := runClaimed(t, "")
+	time.Sleep(quietWait)
+	ctx, cancel := astral.NewContext(nil).WithCancel()
+	defer cancel()
+
+	reported := make(chan struct{}, 8)
+	go n.Modules().Find("user").(*usersrc.Module).WatchSwarmFilesForTest(ctx, func() { reported <- struct{}{} })
+	select {
+	case <-reported:
+	case <-time.After(outsideLimit):
+		t.Fatal("a new watch reported nothing")
+	}
+}
+
 // requireOutsideChangesReachStore writes a new entry file outside the store of
 // n, then removes it, and requires each effect within outsideLimit.
 func requireOutsideChangesReachStore(t *testing.T, n *nodetest.Node) {
@@ -71,10 +91,12 @@ func requireOutsideChangesReachStore(t *testing.T, n *nodetest.Node) {
 	store, files := swarmStoreOf(t, n), swarmFilesOf(t, n)
 
 	entry := requestOfNode(t, ctx, n)
+	time.Sleep(quietWait)
 	id := writeOutside(t, ctx, n, entry)
 	requireSoon(t, "a file written outside the store is indexed", func() bool { return store.Has(id) })
 
 	name := swarmstate.Name(*id, entry)
+	time.Sleep(quietWait)
 	removeOutside(t, n, user.SwarmStateDir+"/"+name)
 	requireSoon(t, "a removed file is written back", func() bool {
 		_, err := files.Read(ctx, name)

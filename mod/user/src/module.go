@@ -61,7 +61,9 @@ type Module struct {
 	// user.answer_request can still sign twice, and both entries stay valid.
 	answerMu sync.Mutex
 
-	// swarmGate runs one SwarmState sync per node at a time; see swarmChanged.
+	// swarmFilesChanged wakes rescanSwarmState; see swarmChanged.
+	swarmFilesChanged chan struct{}
+	// swarmGate runs one SwarmState sync per peer at a time; see swarmChanged.
 	swarmGate syncGate
 	// swarmPuller copies the entries of peers into swarmState; see followPeer.
 	swarmPuller *swarmsync.Puller
@@ -112,6 +114,7 @@ func (mod *Module) Run(ctx *astral.Context) error {
 	mod.recordSwarm()
 	close(mod.ready)
 	go mod.runSwarmReactors(mod.ctx)
+	go mod.rescanSwarmState(mod.ctx)
 	go mod.watchSwarmState(mod.ctx)
 	go func() {
 		for contract := range activeContractFollow {

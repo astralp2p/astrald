@@ -342,6 +342,37 @@ func TestRescanWritesBackFileRemovedFromDisk(t *testing.T) {
 	}
 }
 
+// unreadableFiles fails each read with readErr when it is set.
+type unreadableFiles struct {
+	*memFiles
+	readErr error
+}
+
+func (f *unreadableFiles) Read(ctx *astral.Context, name string) ([]byte, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	return f.memFiles.Read(ctx, name)
+}
+
+// TestUnreadFileFailsRescanAndNotLoad: Rescan reports a file it cannot read, so
+// its caller tries again; Load skips it, so one lost content does not keep a
+// node from its start.
+func TestUnreadFileFailsRescanAndNotLoad(t *testing.T) {
+	files := &unreadableFiles{memFiles: newMemFiles(), readErr: errors.New("test: read failed")}
+	id := putEntry(t, files.memFiles, signedContract(t, newKey(), newKey(), 1))
+	s, _ := loadStore(t, files, acceptAll)
+	ctx := astral.NewContext(nil)
+
+	if err := s.Rescan(ctx); !errors.Is(err, files.readErr) || s.Has(id) {
+		t.Fatalf("Rescan = %v, has the entry %v; want %v, false", err, s.Has(id), files.readErr)
+	}
+	files.readErr = nil
+	if err := s.Rescan(ctx); err != nil || !s.Has(id) {
+		t.Fatalf("Rescan once the file reads = %v, has the entry %v; want nil, true", err, s.Has(id))
+	}
+}
+
 // racingFiles runs during once, inside List, after it takes the listing.
 type racingFiles struct {
 	*memFiles

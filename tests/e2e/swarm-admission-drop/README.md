@@ -10,10 +10,10 @@ issuer lost its power stays in every set and no node acts on it.
 - **driver** `script.py` with the Go program `driver/` — plants the scene into
   node2's `/swarmstate` folder with `vfs.write`, as the holder of node2's
   token, and prints the IDs of the entries. No op adds them to the set: the
-  node's 30 s poll rescans the folder, and a restart makes `Load` re-check
-  every file at once.
+  node watches the folder and rescans it about 1 s after a write, and a restart
+  makes `Load` re-check every file at once.
 - **runner** — restarts node2 between driver and oracle, so its set loads and
-  re-checks every file without waiting for the poll.
+  re-checks every file.
 - **oracle** `verify.py` with the same program — within 90 s the three nodes
   hold every kept entry and the contract of the powered approver, and none
   holds the foreign entry or a contract of the expelled approver. node2 lists
