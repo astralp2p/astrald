@@ -8,7 +8,6 @@ import (
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
-	userClient "github.com/astralp2p/astral-go/api/user/client"
 	vfsClient "github.com/astralp2p/astral-go/api/vfs/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
@@ -28,6 +27,13 @@ const (
 	swarmRetryFirst = time.Second
 	swarmRetryMax   = time.Minute
 )
+
+// swarmRefusedMax is the longest wait before a follow that a node this node does
+// not know as a member refused reopens.
+//
+// why so short: the wait also delays the follow that starts once this node
+// learns the membership of the peer.
+const swarmRefusedMax = 2 * time.Second
 
 // swarmRescanWait is the wait between a report of a changed file and the
 // rescan, so the changes of a burst share one.
@@ -138,7 +144,7 @@ func (mod *Module) followPeer(peer *astral.Identity) {
 	delay := swarmRetryFirst
 	for mod.shouldFollow(peer) {
 		opened := mod.now()
-		if !mod.shouldReopen(peer, mod.swarmPuller.Pull(mod.ctx, peer)) {
+		if !mod.shouldReopen(peer, mod.swarmPuller.Pull(mod.ctx, peer), delay) {
 			return
 		}
 		if mod.now().Sub(opened) > swarmRetryMax {
@@ -165,20 +171,22 @@ func (mod *Module) shouldFollow(peer *astral.Identity) bool {
 	return mod.ActiveContract() != nil && mod.Nodes.IsLinked(peer) && !mod.isBanned(peer)
 }
 
-// shouldReopen reports whether a follow of peer that ended with err reopens.
+// shouldReopen reports whether a follow of peer that ended with err reopens
+// after delay.
 //
-// why not after a refusal by a node that is not a member: a linked node of
-// another swarm would be asked again on every backoff; the next link-up or
-// member join asks it again.
+// why a refusal by a node that is not a member reopens up to swarmRefusedMax: a
+// member this node does not know yet refuses until its set is loaded. A linked
+// node of another swarm refuses every time; the next link-up or member join asks
+// it again.
 // why a member's refusal reopens: a member refuses until it learns the
 // membership of this node, which no event here reports.
 // why a rejected query reopens: the router rejects with a code for a next hop
 // it cannot reach and for a remote timeout too, and the backoff keeps a peer
 // that rejects every follow to one query a minute.
 // why not on a full store: the set only grows, so every later entry fails too.
-func (mod *Module) shouldReopen(peer *astral.Identity, err error) bool {
+func (mod *Module) shouldReopen(peer *astral.Identity, err error, delay time.Duration) bool {
 	switch {
-	case errors.Is(err, auth.ErrNotPermitted) && !mod.IsSwarmMember(peer):
+	case errors.Is(err, auth.ErrNotPermitted) && delay > swarmRefusedMax && !mod.IsSwarmMember(peer):
 		mod.log.Logv(1, "%v refused to share its swarm state: %v", peer, err)
 		return false
 	case errors.Is(err, swarmstate.ErrFull):
@@ -209,7 +217,7 @@ func (mod *Module) forgetUnlinkedPeer(peer *astral.Identity) {
 }
 
 // newSwarmPuller returns the Puller that copies the entries of peers into
-// store, over user.follow_swarm_state and vfs.read.
+// store, over vfs.watch, vfs.ls and vfs.read.
 func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 	return &swarmsync.Puller{
 		Has: store.Has,
@@ -233,15 +241,6 @@ func pullError(err error) error {
 		return fmt.Errorf("%w: %w", swarmsync.ErrRejected, err)
 	}
 	return err
-}
-
-// followSwarmStateOf follows the SwarmState of peer (user.follow_swarm_state)
-// as this node.
-// note: the context identity must be the node too, or the link relays for the
-// caller (core/router_adapter.go).
-func (mod *Module) followSwarmStateOf(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
-	client := userClient.New(peer, core.NewClientAs(mod.node, mod.node.Identity()))
-	return client.FollowSwarmState(ctx.WithIdentity(mod.node.Identity()), true)
 }
 
 // readSwarmStateOf reads the entry ref names from peer with vfs.read, as this

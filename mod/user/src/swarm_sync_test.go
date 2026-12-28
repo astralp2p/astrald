@@ -301,8 +301,9 @@ func TestSwarmChangedRunsOneSyncPerPeer(t *testing.T) {
 	}
 	p.requireNotOpened(t)
 
-	p.refuse(auth.ErrNotPermitted)
-	p.cutStream(t, auth.ErrNotPermitted)
+	// note: a full store ends a follow for good, so only the rerun opens one.
+	p.refuse(swarmstate.ErrFull)
+	p.cutStream(t, swarmstate.ErrFull)
 	p.requireOpened(t)
 	p.requireNotOpened(t)
 }
@@ -406,10 +407,10 @@ func TestFollowReopensWithBackoffAfterLinkDrop(t *testing.T) {
 	p.requireOpened(t)
 }
 
-// TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp: a refusal by a linked
-// node this node does not hold as a member starts no backoff; the next link-up
-// asks it again.
-func TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp(t *testing.T) {
+// TestPeerThatKeepsRefusingFollowIsLeftUntilNextLinkUp: a linked node this node
+// does not hold as a member, and that refuses each follow, is asked again after
+// each wait up to swarmRefusedMax; then the next link-up asks it again.
+func TestPeerThatKeepsRefusingFollowIsLeftUntilNextLinkUp(t *testing.T) {
 	f := newSwarmSyncFixture(t)
 	p := f.linkedPeer(t)
 	// note: a decoded refusal is a new value with the text of auth.ErrNotPermitted.
@@ -417,6 +418,13 @@ func TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp(t *testing.T) {
 
 	f.linkUp(t, p)
 	p.requireOpened(t)
+	for want := swarmRetryFirst; want <= swarmRefusedMax; want = nextSwarmRetry(want) {
+		if got := f.clock.wait(t); got != want {
+			t.Fatalf("waited %v before the reopen; want %v", got, want)
+		}
+		f.clock.step(t)
+		p.requireOpened(t)
+	}
 	f.requireNoWait(t)
 	p.requireNotOpened(t)
 

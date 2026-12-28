@@ -19,6 +19,15 @@ func (mod *Module) WatchSwarmFilesForTest(ctx *astral.Context, changed func()) e
 	return mod.watchSwarmFiles(ctx, changed)
 }
 
+// ErrSwarmWatchLostForTest ends a watch or a follow that may miss a change.
+var ErrSwarmWatchLostForTest = errSwarmWatchLost
+
+// FollowSwarmStateForTest opens a second follow of the SwarmState files of peer,
+// of the kinds of the node and of the kind folders named more.
+func (mod *Module) FollowSwarmStateForTest(ctx *astral.Context, peer *astral.Identity, out chan<- *user.SwarmStateRef, more ...string) error {
+	return mod.streamSwarmStateOf(ctx, peer, append(mod.kinds.swarm.Names(), more...), out)
+}
+
 // SwarmStoreForTest returns the SwarmState of the node.
 func (mod *Module) SwarmStoreForTest() *swarmstate.Store {
 	return mod.swarmState
