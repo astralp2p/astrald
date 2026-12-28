@@ -187,6 +187,8 @@ func (f *swarmSyncFixture) setStore(store *swarmstate.Store) {
 	f.mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 		return f.peer(peer).read(ctx, ref)
 	}
+	// why: a wait of a sweep on the clock would be taken for a backoff wait.
+	f.mod.swarmPuller.After = func(time.Duration) <-chan time.Time { return nil }
 }
 
 // linkedPeer returns a new peer linked to this node that serves entries.
