@@ -409,10 +409,7 @@ func (h *Hole) LockTimeout() time.Duration {
 
 // wake sends a non-blocking wake signal to the run loop.
 func (h *Hole) wake() {
-	select {
-	case h.wakeCh <- struct{}{}:
-	default:
-	}
+	sig.Notify(h.wakeCh)
 }
 
 // Options

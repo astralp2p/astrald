@@ -10,6 +10,7 @@ import (
 	"github.com/astralp2p/astral-go/api/ip"
 	nodesapi "github.com/astralp2p/astral-go/api/nodes"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/mod/scheduler"
 )
 
@@ -201,8 +202,5 @@ func addsRoutableAddress(e *ip.EventNetworkAddressChanged) bool {
 
 // signal wakes the loop; a wake already pending absorbs it.
 func (a *MaintainLinkTask) signal() {
-	select {
-	case a.wake <- struct{}{}:
-	default:
-	}
+	sig.Notify(a.wake)
 }

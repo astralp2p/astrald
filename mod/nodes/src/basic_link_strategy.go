@@ -93,10 +93,7 @@ func (s *BasicLinkStrategy) run(r *linkRound) {
 // EndpointsAdded makes the running round, if any, dial the target's rows it has not planned yet.
 // A signal that finds an earlier one pending is absorbed by it.
 func (s *BasicLinkStrategy) EndpointsAdded() {
-	select {
-	case s.added <- struct{}{}:
-	default:
-	}
+	sig.Notify(s.added)
 }
 
 // drainAdded drops a pending EndpointsAdded signal.

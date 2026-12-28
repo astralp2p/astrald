@@ -54,13 +54,8 @@ func (mod *Module) OpScan(ctx *astral.Context, q *routing.IncomingQuery, args op
 
 	// if the channel closes, cancel our scan context
 	go func() {
-		for {
-			_, err := ch.Receive()
-			if err != nil {
-				cancel()
-				return
-			}
-		}
+		ch.Drain()
+		cancel()
 	}()
 
 	// forward scan results

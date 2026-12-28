@@ -5,6 +5,7 @@ import (
 
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // attempt is the initial attempt of one stream: the work that ends at its
@@ -96,7 +97,7 @@ func (at *attempt) finish() {
 	if st.inflight != nil {
 		at.unsentAtBoundary[*st.inflight] = struct{}{}
 	}
-	wake(st.wake)
+	sig.Notify(st.wake)
 }
 
 // incomplete is the services.incomplete the boundary sends, or nil.

@@ -99,10 +99,7 @@ func (s *dirScheduler) ensure(volID int64, now time.Time) *pendingVFS {
 	p := &pendingVFS{volID: volID, first: now, last: now}
 	s.pending[volID] = p
 
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
+	sig.Notify(s.wake)
 
 	return p
 }

@@ -3,7 +3,6 @@ package services
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
@@ -94,12 +93,8 @@ func (mod *Module) OpDiscover(ctx *astral.Context, q *routing.IncomingQuery, arg
 func closeWhenConsumerLeaves(ch *channel.Channel, st *coordinator.Stream) {
 	// why: the consumer sends nothing; a read ending is how the node learns
 	// the consumer closed the stream.
-	for {
-		if _, err := ch.Receive(); err != nil {
-			st.Close()
-			return
-		}
-	}
+	ch.Drain()
+	st.Close()
 }
 
 // closeOnCancel closes the stream when the op's context ends first.
@@ -265,9 +260,7 @@ type channelSink struct {
 }
 
 func (s *channelSink) send(obj astral.Object) error {
-	timer := time.AfterFunc(writeTimeout, func() { _ = s.ch.Close() })
-	defer timer.Stop()
-	return s.ch.Send(obj)
+	return s.ch.SendTimeout(obj, writeTimeout)
 }
 
 func (s *channelSink) Update(u *services.Update) error { return s.send(u) }

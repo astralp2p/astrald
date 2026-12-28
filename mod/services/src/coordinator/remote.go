@@ -3,6 +3,7 @@ package coordinator
 import (
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // Contribution is one swarm member's contribution to a stream: the member's
@@ -74,7 +75,7 @@ func (r *Contribution) Remove(keys []*services.OfferingKey) {
 		// cause is not forwarded.
 		r.st.retract(k, services.CauseMemberRemoved)
 	}
-	wake(r.st.wake)
+	sig.Notify(r.st.wake)
 }
 
 // Initial records the member's initial outcome: the services it reported
@@ -136,7 +137,7 @@ func (r *Contribution) lostLocked(cause services.RemovalCause) {
 	}
 	r.contributed = map[offeringKey]bool{}
 	r.stale = nil
-	wake(r.st.wake)
+	sig.Notify(r.st.wake)
 }
 
 // evaluations lists the member's unresolved initial evaluations.

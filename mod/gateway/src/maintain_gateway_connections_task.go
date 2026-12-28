@@ -143,10 +143,7 @@ func (task *MaintainGatewayConnectionsTask) ReceiveEvent(e *events.Event) {
 	case *ip.EventNetworkAddressChanged:
 		if len(typed.Added) > 0 {
 			task.retry.Reset()
-			select {
-			case task.wakeCh <- struct{}{}:
-			default:
-			}
+			sig.Notify(task.wakeCh)
 		}
 	}
 }

@@ -301,10 +301,7 @@ func (s *Link) Suspect() bool {
 
 // Wake triggers a ping on the next loop iteration.
 func (s *Link) Wake() {
-	select {
-	case s.wakeCh <- struct{}{}:
-	default:
-	}
+	sig.Notify(s.wakeCh)
 }
 
 func (s *Link) pingLoop() {

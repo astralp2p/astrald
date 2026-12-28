@@ -39,12 +39,9 @@ func (mod *Module) OpListen(ctx *astral.Context, q *routing.IncomingQuery, args 
 	mod.log.AddLogger(fwd)
 	defer mod.log.RemoveLogger(fwd)
 
-	for {
-		_, err := ch.Receive()
-		if err != nil {
-			return nil
-		}
-	}
+	ch.Drain()
+
+	return nil
 }
 
 // logForwarder forwards log entries to one log.listen subscriber. LogEntry runs
@@ -100,13 +97,10 @@ func (fwd *logForwarder) pump() {
 	}
 }
 
-// send writes one entry under a watchdog. why: the transport has no write
-// deadline; closing the channel is the only way to unblock a stalled Send, and
-// the close also ends OpListen's Receive loop so the deferred RemoveLogger runs.
+// send writes one entry under the send timeout. why: the close of a stalled
+// channel also ends OpListen's Drain, so the deferred RemoveLogger runs.
 func (fwd *logForwarder) send(entry *log.Entry) error {
-	watchdog := time.AfterFunc(fwd.sendTimeout, func() { fwd.ch.Close() })
-	defer watchdog.Stop()
-	return fwd.ch.Send(entry)
+	return fwd.ch.SendTimeout(entry, fwd.sendTimeout)
 }
 
 // sendDropNotice reports accumulated drops as an in-band entry stamped with the
