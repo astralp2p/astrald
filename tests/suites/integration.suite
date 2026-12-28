@@ -33,6 +33,7 @@ swarm-authz-matrix
 swarmstate-vfs-read-gate
 vfs-access-by-role
 services-swarm
+sys-device-facts
 object-store
 object-store-peer
 read-remote-peer

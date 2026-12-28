@@ -1,15 +1,17 @@
 # Pure-Go SQLite makes CGO_ENABLED=0 work; the ./ prefix matters — `go build .`
 # at the repo root builds an empty stub. The build flags are the Makefile
 # `build` target's: -trimpath keeps the build directory out of the binary, -s -w
-# drop the symbol table and DWARF, and -X stamps VERSION into the binary. One
-# binary, one recipe. `make image` passes VERSION; without it the binary reports
-# the revision it was built from.
+# drop the symbol table and DWARF, and -X stamps VERSION and DEVICE_CLASS into
+# the binary. One binary, one recipe. `make image` passes both; without VERSION
+# the binary reports the revision it was built from, and without DEVICE_CLASS the
+# class unknown.
 FROM golang:1.25 AS build
 WORKDIR /src
 COPY . .
 ARG VERSION
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/astralp2p/astrald/core.Version=${VERSION}" -o /out/astrald ./cmd/astrald \
- && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/astralp2p/astrald/core.Version=${VERSION}" -o /out/astral-query ./cmd/astral-query
+ARG DEVICE_CLASS
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/astralp2p/astrald/core.Version=${VERSION} -X github.com/astralp2p/astrald/core.DeviceClass=${DEVICE_CLASS}" -o /out/astrald ./cmd/astrald \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/astralp2p/astrald/core.Version=${VERSION} -X github.com/astralp2p/astrald/core.DeviceClass=${DEVICE_CLASS}" -o /out/astral-query ./cmd/astral-query
 
 FROM alpine:3.22
 

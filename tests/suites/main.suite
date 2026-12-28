@@ -57,6 +57,7 @@ sign-contract-guard
 messaging-two-node
 mcp-peer
 services-swarm
+sys-device-facts
 services-app-call
 services-advertise-identity
 app-searcher-swarm

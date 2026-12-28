@@ -20,7 +20,9 @@ the DWARF sections, which is about a third of the unstripped size. The `-X
 github.com/astralp2p/astrald/core.Version=<git describe>` linker flag stamps the
 version that `astrald -v` prints, so it equals the image tag. `make build`
 and the image's build stage pass the same flags, so the repository holds one
-recipe for these binaries rather than two.
+recipe for these binaries rather than two. `make image DEVICE_CLASS=server`
+stamps the class of device the image is made for, which the node offers its
+swarm; without it the node offers `unknown`.
 
 ## Run
 

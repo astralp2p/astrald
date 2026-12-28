@@ -1,0 +1,4 @@
+nodes   = ["node1", "node2"]
+timeout = 120
+after   = "adopt-node"
+facts   = ["sys_device_facts"]

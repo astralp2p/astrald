@@ -12,8 +12,13 @@ type Loader struct{}
 
 func (Loader) Load(node astral.Node, _ assets.Assets, log *log.Logger) (core.Module, error) {
 	mod := &Module{
-		node: node,
-		log:  log,
+		node:        node,
+		log:         log,
+		platform:    HostPlatform,
+		detectPower: detectPower,
+	}
+	if mod.platform == nil {
+		mod.platform = &sys.Platform{}
 	}
 
 	if err := mod.router.AddStructPrefix(mod, "Op"); err != nil {

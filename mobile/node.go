@@ -21,6 +21,8 @@ import (
 	"github.com/astralp2p/astrald/mod/ether"
 	ethersrc "github.com/astralp2p/astrald/mod/ether/src"
 	ipsrc "github.com/astralp2p/astrald/mod/ip/src"
+	sysmod "github.com/astralp2p/astrald/mod/sys"
+	syssrc "github.com/astralp2p/astrald/mod/sys/src"
 	"github.com/astralp2p/astrald/resources"
 
 	_ "github.com/astralp2p/astrald/mod/all"
@@ -56,6 +58,9 @@ type Node struct {
 	cnode    *core.Node
 
 	queryHandlers map[string]QueryHandler
+
+	// platform carries the device facts of the setters in device.go to mod/sys.
+	platform sysmod.Platform
 }
 
 // NewNode constructs an unstarted Node. Configure it with SetConfigDir/
@@ -195,6 +200,8 @@ func (n *Node) Start() error {
 		}
 	}
 
+	syssrc.HostPlatform = &n.platform
+
 	ctx, cancel := context.WithCancel(context.Background())
 	n.cancel = cancel
 	n.done = make(chan struct{})
@@ -214,6 +221,7 @@ func (n *Node) Start() error {
 		ether.LANDiscoveryHook = nil
 		ipsrc.InterfaceAddrs = net.InterfaceAddrs
 		ethersrc.NetInterfaces = ethersrc.DefaultNetInterfaces
+		syssrc.HostPlatform = nil
 	}()
 
 	return nil
