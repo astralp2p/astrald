@@ -65,8 +65,8 @@ PEER_APP_ALIAS = "peer-app"
 # puts: the path, then the tool's name. Each names the alias peer_target gives
 # it. mcp-peer calls each as an agent.
 #
-# why nodes.links and user.info: the peer answers both to the node the query
-# leaves from, and refuses both to a caller holding no contract — the first
+# why nodes.links and user.list_siblings: the peer answers both to the node the
+# query leaves from, and refuses both to an agent that node hosts — the first
 # asks mod.nodes.see_links_action, the second mod.user.see_swarm_action. A peer
 # answering either to an agent reads the query as the agent's node's.
 #
@@ -74,7 +74,7 @@ PEER_APP_ALIAS = "peer-app"
 # the caller the peer read, so the agent's own identity is witnessed arriving.
 PEER_TOOLS = {
     "nodes.links": "peer_links",
-    "user.info": "peer_user_info",
+    "user.list_siblings": "peer_list_siblings",
     PEER_APP_PATH: "peer_caller",
 }
 

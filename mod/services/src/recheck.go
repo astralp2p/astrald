@@ -259,7 +259,10 @@ func (mod *Module) recheck(ctx *astral.Context, id *astral.Identity) {
 }
 
 // recheckCarry closes a follow a swarm member carries to this node once the
-// member may no longer carry it.
+// member may no longer carry it as admitted.
+//
+// note: a carrier that is still a member asks again and is admitted with what
+// it may see now.
 func (mod *Module) recheckCarry(ctx *astral.Context, od *openDiscovery) {
 	if !mod.carryAllowed(ctx, od.d) {
 		od.st.Close()
@@ -305,18 +308,26 @@ func (mod *Module) changedNotGranted(ctx *astral.Context, d *discovery) *service
 }
 
 // carryAllowed reports whether the node carrying d to this node may still do
-// so: it hosts the app and may discover every named service.
+// so as admitted: it hosts the app, and it may discover every named service, or
+// it receives open offerings alone and is a member that still may not.
+//
+// why an open-only carry ends once its node may discover the services: the
+// stream would withhold the private offerings from it for as long as it lasts.
 func (mod *Module) carryAllowed(ctx *astral.Context, d *discovery) bool {
 	if !mod.hostsApp(ctx, d.carrier, d.request.Caller) {
 		return false
 	}
-	return mod.authorizeDiscovery(ctx, d.carrier, d.request.Names) == nil
+	discovers := mod.authorizeDiscovery(ctx, d.carrier, d.request.Names) == nil
+	if d.openOnly {
+		return !discovers && mod.isOtherMember(d.carrier)
+	}
+	return discovers
 }
 
 // closeCarriesOf closes the follows a node carries to this node once it is no
 // longer a member of the local swarm.
 func (mod *Module) closeCarriesOf(node *astral.Identity) {
-	if node == nil || slices.ContainsFunc(mod.swarmMembers(), node.IsEqual) {
+	if node == nil || mod.isOtherMember(node) {
 		return
 	}
 	for _, od := range mod.authority.carriedBy(node) {

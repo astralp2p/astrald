@@ -9,8 +9,8 @@ agent that holds no clause while they answer node1.
 - **driver** `script.py` — register an app on node2 with node2's token, point
   the alias `peer` at node2 and `peer-app` at the app, mint an agent on node1
   with `mcp.create_agent`, record node1's own answers from node2's
-  `nodes.links` and `user.info`, wait, within 30 s each, until `apphost.hosts`
-  on node1 names node2 for the app and on node2 names node1 for the agent,
+  `nodes.links` and `user.list_siblings`, wait, within 30 s each, until
+  `apphost.hosts` on node1 names node2 for the app and on node2 names node1 for the agent,
   serve the app on node2 with its own token, answering its caller, and call
   every tool of `lib/nodeconfig.py` `PEER_TOOLS` as the agent over MCP. The
   aliases go back at the end: `node2` for node2, none for the app.
@@ -31,8 +31,8 @@ context naming the agent as a plain query the far node answers as node1's
 ## Why the controls matter
 
 node1 is a sibling in node2's swarm, so node2 answers node1 `nodes.links` and
-`user.info`. A tool whose query crossed the link as node1's would be answered
-both. The driver asks both as node1 over apphost in this run, so a refusal to
+`user.list_siblings`. A tool whose query crossed the link as node1's would be
+answered both. The driver asks both as node1 over apphost in this run, so a refusal to
 the agent is evidence about the caller node2 read.
 
 ## Why the driver waits for the hosted identity contract

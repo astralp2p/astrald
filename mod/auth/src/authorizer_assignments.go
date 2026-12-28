@@ -46,10 +46,14 @@ func withoutKey(list []*authapi.AuthorizerAssignment, a *authapi.AuthorizerAssig
 }
 
 // SetAuthorizer persists the assignment, replacing the one with the same action
-// and actor, then adds its authorizer. A failure to build the authorizer or to
-// persist leaves both the tree and the registry unchanged.
+// and actor, then adds its authorizer. A reserved type is refused. A refusal,
+// or a failure to build the authorizer or to persist, leaves both the tree and
+// the registry unchanged.
 func (mod *Module) SetAuthorizer(ctx *astral.Context, a *authapi.AuthorizerAssignment) error {
 	if err := a.Validate(); err != nil {
+		return err
+	}
+	if err := refuseReservedType(a); err != nil {
 		return err
 	}
 	if err := mod.refuseSelfAuthority(a); err != nil {
@@ -121,22 +125,35 @@ func (mod *Module) refuseSelfAuthority(a *authapi.AuthorizerAssignment) error {
 //
 // note: a persisted assignment whose authorizer cannot be built is logged and
 // skipped; a skipped authorizer permits nothing.
+//
+// note: an assignment for a reserved type is logged and skipped. A configured
+// one is not persisted; a persisted one stays until RemoveAuthorizer.
 func (mod *Module) restoreAuthorizers(ctx *astral.Context, configured []*authapi.AuthorizerAssignment) error {
 	mod.authorizersMu.Lock()
 	defer mod.authorizersMu.Unlock()
 
 	list := mod.assignments()
+	changed := false
 	for _, a := range configured {
+		if err := refuseReservedType(a); err != nil {
+			mod.log.Error("skipping the authorizer that auth.yaml names: %v", err)
+			continue
+		}
 		list = withAssignment(list, a)
+		changed = true
 	}
 
-	if len(configured) > 0 {
+	if changed {
 		if err := mod.authorizers.Set(ctx, &authmod.AuthorizerAssignments{Assignments: list}); err != nil {
 			return err
 		}
 	}
 
 	for _, a := range list {
+		if err := refuseReservedType(a); err != nil {
+			mod.log.Error("skipping a saved authorizer: %v", err)
+			continue
+		}
 		if err := mod.addAssignment(a); err != nil {
 			mod.log.Error("skipping authorizer for %v: %v", a.Action, err)
 		}
