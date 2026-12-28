@@ -393,6 +393,62 @@ func TestRepeatedCallWithSameNonceReattaches(t *testing.T) {
 	}
 }
 
+// TestRegisterRefusesAReattachAfterATokenWasDeleted: once a token of the app
+// was deleted, the nonce of its request receives no further token, however many
+// the app still holds, and files no request. Another nonce registers another app.
+func TestRegisterRefusesAReattachAfterATokenWasDeleted(t *testing.T) {
+	mod := hostingRegistrar(t)
+	first := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
+	kept := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
+
+	if err := mod.DeleteAccessToken(string(first.Token)); err != nil {
+		t.Fatalf("delete the token: %v", err)
+	}
+	for range 2 {
+		w := newRecordingWriter()
+		if err := routeSending(t, mod.OpRegister, astral.GenerateIdentity(), "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{}, w); err != nil {
+			t.Fatalf("route: %v", err)
+		}
+		wantDeclined(t, answerOf(t, w), apphostmod.ErrRegistrationDeclined)
+	}
+
+	if tokens := issuedTokens(t, mod); len(tokens) != 1 || tokens[0].Token != string(kept.Token) {
+		t.Fatalf("the node holds the tokens %v; want only the one not deleted", tokens)
+	}
+	if n := len(registrarOf(mod).filed()); n != 1 {
+		t.Fatalf("one nonce filed %d requests; want 1", n)
+	}
+	other := registerToken(t, mod, "apphost.register?nonce=p3w8z1c6m5q2r7v4k9n0h3j8s1", &apphostapi.RegisterRequest{})
+	if other.Identity.IsEqual(first.Identity) {
+		t.Fatalf("another nonce received a token of the app %v whose token was deleted", first.Identity)
+	}
+}
+
+// TestRegisterAnswersTheFirstTokenOfAnAppMintedWhileItsCallerWasAway: a call
+// whose request already has a result, and whose app never got a token,
+// receives one and files no second request.
+func TestRegisterAnswersTheFirstTokenOfAnAppMintedWhileItsCallerWasAway(t *testing.T) {
+	mod := hostingRegistrar(t)
+	u := registrarOf(mod)
+	ctx := astral.NewContext(nil)
+	id, err := mod.registrationRequest(ctx, &apphostapi.RegisterRequest{}, "", registrantHash(testNonce))
+	if err != nil {
+		t.Fatalf("file the request: %v", err)
+	}
+	if _, err = u.SwarmAwait(ctx, id, nil); err != nil {
+		t.Fatalf("mint the app: %v", err)
+	}
+
+	token := registerToken(t, mod, "apphost.register?nonce="+testNonce, &apphostapi.RegisterRequest{})
+
+	if app := u.resultOf(id).Subject; !token.Identity.IsEqual(app) {
+		t.Fatalf("answered a token of %v; want the app %v", token.Identity, app)
+	}
+	if n := len(u.filed()); n != 1 {
+		t.Fatalf("the call left %d requests; want 1", n)
+	}
+}
+
 // TestCallWithOtherNonceFilesOwnRequestAndNeverGetsTheToken: while the
 // request of one nonce is open, a call with another nonce files a request of
 // its own and receives a token of another app, and the first nonce still
