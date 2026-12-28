@@ -22,6 +22,12 @@ func (v *Visibility) Allows(service string, open bool) bool {
 	return (open && v.SwarmCaller) || v.Permitted[service]
 }
 
+// allows reports whether the stream passes an offering of service whose
+// provider is open or private. A stream without a filter passes every one.
+func (st *Stream) allows(service string, open bool) bool {
+	return st.filter == nil || st.filter.Allows(service, open)
+}
+
 // isOpen reports the effective visibility of b's service on this node: the
 // binding's own flag, unless the private list covers it.
 func (c *Coordinator) isOpen(b *Binding, service string) bool {
@@ -69,7 +75,8 @@ func (c *Coordinator) SetPrivate(list *services.PrivateList) {
 // applyVisibilityChange updates the streams of service after b's binding of
 // it became open or private. A stream that may no longer see the offering
 // loses it, a queued view included; a follow that may now see it
-// re-evaluates it; a tagged follow re-sends it with the new tag.
+// re-evaluates it; a tagged follow that sees it either way re-sends it with
+// the new tag.
 func (c *Coordinator) applyVisibilityChange(b *Binding, service string, open bool) {
 	k := keyOf(b.provider, service)
 	for _, streams := range c.byCaller {
@@ -78,17 +85,15 @@ func (c *Coordinator) applyVisibilityChange(b *Binding, service string, open boo
 				continue
 			}
 			switch {
-			case st.tagged:
-				if st.follow {
-					st.retag(k)
-				}
-			case st.filter == nil:
-			case !st.filter.Allows(service, open):
+			case !st.allows(service, open):
 				st.hide(k)
-			case st.follow && !st.filter.Allows(service, !open):
+			case !st.follow:
+			case !st.allows(service, !open):
 				sl := b.slot(st.caller)
 				sl.owe(service, false)
 				b.schedule(sl)
+			case st.tagged:
+				st.retag(k)
 			}
 		}
 	}

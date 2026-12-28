@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
@@ -109,12 +110,14 @@ func closeOnCancel(ctx *astral.Context, st *coordinator.Stream) {
 // discovery is an admitted request: the stream to enroll, the view that
 // filters swarm members' offerings for its caller, and the requested services
 // the caller is not granted, as last sent. A discovery a swarm member carries
-// to this node has no view and records the carrying node.
+// to this node has no view and records the carrying node, and whether that node
+// receives open offerings alone.
 type discovery struct {
 	request    coordinator.Request
 	view       *callerView
 	notGranted []string
 	carrier    *astral.Identity
+	openOnly   bool
 }
 
 // admitDiscovery applies every admission rule before any work starts.
@@ -169,8 +172,9 @@ func (mod *Module) admitDiscovery(ctx *astral.Context, q *routing.IncomingQuery,
 }
 
 // admitCarry admits a swarm member's query carrying an app's discovery: the
-// sending node must represent the app and may discover every named service
-// here. The stream is not filtered; the sending node filters for its caller.
+// sending node must represent the app. A node that may discover every named
+// service here receives every offering and filters them for its caller; any
+// other member of the swarm receives open offerings alone.
 func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, args opDiscoverArgs, names []string) (*discovery, error) {
 	if q.Origin() != astral.OriginNetwork {
 		return nil, errForOverLink
@@ -186,20 +190,28 @@ func (mod *Module) admitCarry(ctx *astral.Context, q *routing.IncomingQuery, arg
 		return nil, errNotHost
 	}
 
-	if err := mod.authorizeDiscovery(ctx, q.Caller(), names); err != nil {
-		return nil, err
-	}
 	req := coordinator.Request{Caller: app, Names: names, Follow: args.Follow, Tagged: args.Tagged}
+	openOnly := false
+	if err := mod.authorizeDiscovery(ctx, q.Caller(), names); err != nil {
+		if !mod.isOtherMember(q.Caller()) {
+			return nil, err
+		}
+		// why here: a private offering must not leave this node for a carrier
+		// that may not discover it, so the carrier's own filter is too late.
+		openOnly = true
+		req.Filter = &coordinator.Visibility{SwarmCaller: true}
+	}
 	if len(names) == 0 {
 		req.All = true
 		req.Names = mod.coord.Names()
 	}
-	return &discovery{request: req, carrier: q.Caller()}, nil
+	return &discovery{request: req, carrier: q.Caller(), openOnly: openOnly}, nil
 }
 
 // hostsApp reports whether host is app, as for the user, or issued app an
 // active contract that gives it HostedIdentityRole.
-// note: no membership check; authorizeDiscovery refuses a banned carrier.
+// note: no membership check; authorizeDiscovery and isOtherMember refuse a
+// banned carrier.
 func (mod *Module) hostsApp(ctx *astral.Context, host, app *astral.Identity) bool {
 	if host.IsEqual(app) {
 		return true
@@ -241,8 +253,8 @@ func notGranted(names []string) *services.NotGranted {
 
 // swarmMembers are the other members of this node's local swarm.
 //
-// note: it names the members a discovery is carried to and whose carries end
-// when they leave. It grants nothing.
+// note: it names the members a discovery is carried to, and those that may
+// carry one here for open offerings.
 func (mod *Module) swarmMembers() []*astral.Identity {
 	var list []*astral.Identity
 	for _, id := range mod.User.LocalSwarm() {
@@ -251,6 +263,12 @@ func (mod *Module) swarmMembers() []*astral.Identity {
 		}
 	}
 	return list
+}
+
+// isOtherMember reports whether id is a current member of this node's local
+// swarm other than this node.
+func (mod *Module) isOtherMember(id *astral.Identity) bool {
+	return slices.ContainsFunc(mod.swarmMembers(), id.IsEqual)
 }
 
 // channelSink writes a discovery stream to the consumer's channel. A write that

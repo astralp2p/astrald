@@ -14,9 +14,8 @@ import (
 // Advertise registers a provider app named label on host and advertises
 // service on it, private, until the returned stop runs.
 //
-// why private: an open provider is shown to every app of a host that holds a
-// discovery right on the provider's node, the apps without a clause of their
-// own included (mod/services visibility.go, `isSwarmCaller`); a private one is
+// why private: an open provider is shown to every app a member of the swarm
+// hosts, the apps without a clause of their own included; a private one is
 // shown to the User alone, since no contract grants an app discovery.
 func Advertise(ctx *astral.Context, host provider.Node, label, service string) (*App, func(), error) {
 	p, err := Register(ctx, host, label)
