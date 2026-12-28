@@ -156,11 +156,14 @@ func (s *watchStream) setWatch(row *dbEntry, mask astral.Uint32) (astral.Int32, 
 	return s.lastWD, nil
 }
 
-// sendLoop sends the queued events and answers until ctx ends or a send fails. A failed send closes the channel.
+// sendLoop sends the queued events and answers until ctx ends or a send fails. A failed send closes the channel, and
+// so does one that stalls for the send timeout.
+//
+// why: a caller that stays connected and stops reading would hold its place under the instance limit.
 func (s *watchStream) sendLoop(ctx *astral.Context, ch *channel.Channel) {
 	for {
 		for obj := s.queue.pop(); obj != nil; obj = s.queue.pop() {
-			if ch.Send(obj) != nil {
+			if ch.SendTimeout(obj, s.vfs.mod.config.WatchSendTimeout) != nil {
 				ch.Close()
 				return
 			}

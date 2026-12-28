@@ -6,6 +6,7 @@ import (
 
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astral-go/sig"
 )
 
 // errUnreadAnswers ends a query whose caller sends requests and does not read the answers.
@@ -26,7 +27,7 @@ type watchQueue struct {
 }
 
 func newWatchQueue(limit uint64) *watchQueue {
-	return &watchQueue{limit: limit, ready: make(chan struct{}, 1)}
+	return &watchQueue{limit: limit, ready: sig.New()}
 }
 
 // queueEvents queues the events of one change, all or none. A batch that does not fit leaves one overflow mark in
@@ -49,7 +50,7 @@ func (q *watchQueue) queueEvents(batch []*vfsapi.WatchEvent) {
 		q.items = append(q.items, q.overflow)
 	}
 
-	q.wake()
+	sig.Notify(q.ready)
 }
 
 // mergeEqual returns the batch without each event equal to the one queued before it, as inotify merges them.
@@ -86,7 +87,7 @@ func (q *watchQueue) queueAnswer(objects ...astral.Object) error {
 		}
 		q.items = append(q.items, obj)
 	}
-	q.wake()
+	sig.Notify(q.ready)
 
 	return nil
 }
@@ -114,11 +115,4 @@ func (q *watchQueue) pop() astral.Object {
 	}
 
 	return obj
-}
-
-func (q *watchQueue) wake() {
-	select {
-	case q.ready <- struct{}{}:
-	default:
-	}
 }

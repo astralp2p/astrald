@@ -27,7 +27,7 @@ func (mod *Module) OpWatch(ctx *astral.Context, q *routing.IncomingQuery, args o
 	}
 	defer s.close()
 
-	if err = ch.Send(&astral.Ack{}); err != nil {
+	if err = ch.SendTimeout(&astral.Ack{}, mod.config.WatchSendTimeout); err != nil {
 		return err
 	}
 

@@ -391,6 +391,39 @@ func TestWatchEndsOnTooManyUnreadAnswers(t *testing.T) {
 	watchTestWaitFreed(t, mod, vol)
 }
 
+// TestWatchEndsOnAStalledCaller: a caller that stays connected and stops reading frees its place after the send timeout.
+func TestWatchEndsOnAStalledCaller(t *testing.T) {
+	mod, vol, _ := changeTestModule(t)
+	mod.config.WatchSendTimeout = 50 * time.Millisecond
+
+	// the caller reads the ack and the descriptor, then nothing
+	c := watchTestOpen(t, mod, vol, vol.Identity)
+	watchTestAdd(c, "/", watchTestMask)
+	watchTestWrite(t, mod, vol, "/a", "x")
+	watchTestWaitFreed(t, mod, vol)
+
+	// the caller does not read the ack, so its request is taken only when the node closes the channel
+	c = changeTestRoute(t, mod.OpWatch, vol.Identity, map[string]any{"vfs": vol.Identity.String()})
+	select {
+	case <-c.send(&vfsapi.AddWatch{Path: "/", Mask: watchTestMask}):
+	case <-time.After(changeTestWait):
+		t.Fatal("the node waits for a caller that does not read the ack")
+	}
+	watchTestWaitFreed(t, mod, vol)
+}
+
+// TestWatchIdleCallerStays: the send timeout bounds a write, not the time between two events.
+func TestWatchIdleCallerStays(t *testing.T) {
+	mod, vol, _ := changeTestModule(t)
+	mod.config.WatchSendTimeout = 200 * time.Millisecond
+	c := watchTestOpen(t, mod, vol, vol.Identity)
+	watchTestAdd(c, "/", vfsapi.InCreate)
+
+	time.Sleep(2 * mod.config.WatchSendTimeout)
+	watchTestWrite(t, mod, vol, "/a", "x")
+	watchTestExpect(c, []string{"1 CREATE a =x"}, "x")
+}
+
 // watchTestWaitFreed waits until no query is open on the VFS and checks that no watch is left.
 func watchTestWaitFreed(t *testing.T, mod *Module, vol *dbVolume) {
 	t.Helper()
