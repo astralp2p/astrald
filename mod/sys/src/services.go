@@ -92,6 +92,9 @@ func (mod *Module) follow(ctx context.Context) {
 			mod.detected.power = mod.detectPower()
 		case <-mod.platform.Changed():
 		case <-due:
+			// why: a poll may be due at the same instant, so the last reading can be a
+			// poll interval old.
+			mod.detected.power = mod.detectPower()
 		}
 	}
 }
