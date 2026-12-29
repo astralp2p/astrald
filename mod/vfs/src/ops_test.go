@@ -59,7 +59,7 @@ func TestOperationArguments(t *testing.T) {
 
 		"set_evaluator": {"in", "out", "vfs", "endpoint"},
 		"authorize":     {"in", "out"},
-		"watch":         {"in", "out", "vfs", "name"},
+		"watch":         {"in", "out", "vfs", "name", "path"},
 	}
 
 	for _, spec := range router.Spec() {

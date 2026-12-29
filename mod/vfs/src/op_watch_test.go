@@ -307,7 +307,7 @@ func TestWatchRefusesAReusedRowID(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
 	watchTestWrite(t, mod, vol, "/old", "x")
 
-	s, err := mod.vfsOf(vol.Identity, vol.Identity, defaultName).openWatchStream(testContext())
+	s, err := mod.vfsOf(vol.Identity, vol.Identity, defaultName).openWatchStream(testContext(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,6 +348,33 @@ func TestWatchAsksForAReadAtOpenAndOnEachAdd(t *testing.T) {
 	changeTestErr(t, watchTestAsk(c, &vfsapi.AddWatch{Path: "/", Mask: watchTestMask}), vfsapi.ErrNotPermitted)
 }
 
+// TestWatchOpeningAsksForThePathItNames: the opening asks to read the path it names, and the whole VFS without one. An
+// invalid path opens no stream.
+func TestWatchOpeningAsksForThePathItNames(t *testing.T) {
+	f := newEvaluatorFixture(t)
+	vfs, e := f.vfsWithEvaluator(t, true)
+	caller := astral.GenerateIdentity()
+	open := func(path string) error {
+		s, err := f.mod.vfsOf(caller, vfs, defaultName).openWatchStream(testContext(), path)
+		if err == nil {
+			s.close()
+		}
+		return err
+	}
+
+	for _, path := range []string{"/a", ""} {
+		if err := open(path); err != nil {
+			t.Fatalf("open with the path %q = %v", path, err)
+		}
+		if a, ok := e.asked[len(e.asked)-1].(*vfsapi.ReadAction); !ok || string(a.Path) != path {
+			t.Errorf("the opening asked %v, want a read of %q", e.asked[len(e.asked)-1], path)
+		}
+	}
+	if err := open("a"); !errors.Is(err, vfsapi.ErrInvalidPath) {
+		t.Errorf("open with an invalid path = %v, want %v", err, vfsapi.ErrInvalidPath)
+	}
+}
+
 // TestWatchStreamsEndWithTheirQuery: a closed query frees its place under the instance limit and its watches.
 func TestWatchStreamsEndWithTheirQuery(t *testing.T) {
 	mod, vol, _ := changeTestModule(t)
@@ -362,6 +389,37 @@ func TestWatchStreamsEndWithTheirQuery(t *testing.T) {
 
 	watchTestWaitFreed(t, mod, vol)
 	watchTestOpen(t, mod, vol, vol.Identity)
+}
+
+// TestWatchLimitsTheStreamsOfOneCaller: a caller that holds its limit of streams on a VFS of another identity opens no
+// more until it closes one, while another caller and the VFS identity still open theirs.
+func TestWatchLimitsTheStreamsOfOneCaller(t *testing.T) {
+	mod, vol, _ := changeTestModule(t)
+	mod.config.WatchCallerLimit = 2
+	one, two := astral.GenerateIdentity(), astral.GenerateIdentity()
+	auth := mod.Auth.(*fakeAuth)
+	open := func(caller *astral.Identity) (*watchStream, error) {
+		return mod.vfsOf(caller, vol.Identity, defaultName).openWatchStream(testContext(), "")
+	}
+
+	var last *watchStream
+	for _, caller := range []*astral.Identity{one, one, two, vol.Identity, vol.Identity, vol.Identity} {
+		auth.clause(&vfsapi.ReadAction{}, caller, vol.Identity)
+		s, err := open(caller)
+		if err != nil {
+			t.Fatalf("open as %v = %v", caller, err)
+		}
+		if caller == one {
+			last = s
+		}
+	}
+	if _, err := open(one); !errors.Is(err, vfsapi.ErrTooManyInstances) {
+		t.Fatalf("open past the limit of the caller = %v, want %v", err, vfsapi.ErrTooManyInstances)
+	}
+	last.close()
+	if _, err := open(one); err != nil {
+		t.Errorf("open after a close = %v", err)
+	}
 }
 
 // TestWatchEndsWithAnUnreadAnswer: a caller that closes its side with an answer unread frees its place, also when it
