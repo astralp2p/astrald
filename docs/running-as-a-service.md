@@ -13,6 +13,12 @@ CGO_ENABLED=0 go build -trimpath -ldflags="$LDFLAGS" -o /usr/local/bin/astral-qu
 The `-X` flag stamps the version that `astrald -v` prints and the node logs at
 start. A build without the flag reports the commit it was built from.
 
+A distribution also stamps the class of device it is made for, with `-X
+github.com/astralp2p/astrald/core.DeviceClass=<class>` or `make build
+DEVICE_CLASS=<class>`. The class is `mobile`, `desktop`, `server`, `tv` or
+`embedded`. The node offers it to its swarm in the `sys` service, and a build
+without the flag offers `unknown`.
+
 Go >= 1.25.0 is required. astrald uses pure-Go SQLite, so `CGO_ENABLED=0` builds a
 static binary. The `./` prefix is required; `go build .` at the repo root builds
 an empty stub.

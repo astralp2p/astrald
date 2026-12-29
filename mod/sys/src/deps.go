@@ -18,8 +18,9 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 		return
 	}
 
-	// optional — sys runs without the user module
+	// optional — sys runs without the user module and without services
 	core.Inject(mod.node, &mod.OptionalDeps)
+	core.Inject(mod.node, &mod.ServicesDeps)
 
 	return
 }

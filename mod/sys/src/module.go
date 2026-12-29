@@ -1,6 +1,7 @@
 package sys
 
 import (
+	"context"
 	"sync"
 
 	apphostapi "github.com/astralp2p/astral-go/api/apphost"
@@ -9,7 +10,9 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/routing"
 	apphostmod "github.com/astralp2p/astrald/mod/apphost"
+	"github.com/astralp2p/astrald/mod/services"
 	"github.com/astralp2p/astrald/mod/sys"
+	"github.com/astralp2p/astrald/mod/sys/src/device"
 	"github.com/astralp2p/astrald/mod/tree"
 	"github.com/astralp2p/astrald/mod/user"
 )
@@ -23,6 +26,14 @@ type OptionalDeps struct {
 	User user.Module
 }
 
+// ServicesDeps holds the services module, which is optional too.
+//
+// why its own struct: core.Inject stops at the first module it does not find, so
+// a node without user would lose services as well.
+type ServicesDeps struct {
+	Services services.Module
+}
+
 // appProvisioner mints an App identity: a key pair, a signed app contract
 // and an access token.
 type appProvisioner interface {
@@ -32,6 +43,7 @@ type appProvisioner interface {
 type Module struct {
 	Deps
 	OptionalDeps
+	ServicesDeps
 
 	node   astral.Node
 	log    *log.Logger
@@ -46,12 +58,25 @@ type Module struct {
 	// mu makes the fresh check and the appointment one transition; see
 	// OpRegisterManager.
 	mu sync.Mutex
+
+	// device holds the device facts.
+	device *device.Provider
 }
 
 var _ sys.Module = &Module{}
 
+// Prepare offers the device facts as the service sys.
+func (mod *Module) Prepare(context.Context) error {
+	if mod.Services == nil {
+		mod.log.Logv(1, "no services module; the device facts are not advertised")
+		return nil
+	}
+	return mod.device.Register(mod.Services)
+}
+
+// Run keeps the device facts up to date.
 func (mod *Module) Run(ctx *astral.Context) error {
-	<-ctx.Done()
+	mod.device.Run(ctx)
 	return nil
 }
 

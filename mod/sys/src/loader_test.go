@@ -9,7 +9,7 @@ import (
 	sysmod "github.com/astralp2p/astrald/mod/sys"
 )
 
-func TestLoaderLoadMountsRegisterManager(t *testing.T) {
+func TestLoaderLoadMountsTheOps(t *testing.T) {
 	l := log.New(nil)
 	loaded, err := Loader{}.Load(nil, nil, l)
 	if err != nil {
@@ -23,8 +23,10 @@ func TestLoaderLoadMountsRegisterManager(t *testing.T) {
 		t.Fatal("the module does not log to the given logger")
 	}
 
-	name, ok := strings.CutPrefix(sysapi.MethodRegisterManager, sysmod.ModuleName+".")
-	if !ok || !mod.router.HasRoute(name) {
-		t.Fatalf("no route %q in scope %q for %q", name, sysmod.ModuleName, sysapi.MethodRegisterManager)
+	for _, method := range []string{sysapi.MethodRegisterManager, sysapi.MethodBattery, sysapi.MethodDevice} {
+		name, ok := strings.CutPrefix(method, sysmod.ModuleName+".")
+		if !ok || !mod.router.HasRoute(name) {
+			t.Errorf("no route %q in scope %q for %q", name, sysmod.ModuleName, method)
+		}
 	}
 }
