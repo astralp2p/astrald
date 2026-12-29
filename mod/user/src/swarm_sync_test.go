@@ -187,6 +187,8 @@ func (f *swarmSyncFixture) setStore(store *swarmstate.Store) {
 	f.mod.swarmPuller.Read = func(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 		return f.peer(peer).read(ctx, ref)
 	}
+	// why: a wait of a sweep on the clock would be taken for a backoff wait.
+	f.mod.swarmPuller.After = func(time.Duration) <-chan time.Time { return nil }
 }
 
 // linkedPeer returns a new peer linked to this node that serves entries.
@@ -301,8 +303,9 @@ func TestSwarmChangedRunsOneSyncPerPeer(t *testing.T) {
 	}
 	p.requireNotOpened(t)
 
-	p.refuse(auth.ErrNotPermitted)
-	p.cutStream(t, auth.ErrNotPermitted)
+	// note: a full store ends a follow for good, so only the rerun opens one.
+	p.refuse(swarmstate.ErrFull)
+	p.cutStream(t, swarmstate.ErrFull)
 	p.requireOpened(t)
 	p.requireNotOpened(t)
 }
@@ -406,10 +409,10 @@ func TestFollowReopensWithBackoffAfterLinkDrop(t *testing.T) {
 	p.requireOpened(t)
 }
 
-// TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp: a refusal by a linked
-// node this node does not hold as a member starts no backoff; the next link-up
-// asks it again.
-func TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp(t *testing.T) {
+// TestPeerThatKeepsRefusingFollowIsLeftUntilNextLinkUp: a linked node this node
+// does not hold as a member, and that refuses each follow, is asked
+// maxSwarmRefusals times; then the next link-up asks it again.
+func TestPeerThatKeepsRefusingFollowIsLeftUntilNextLinkUp(t *testing.T) {
 	f := newSwarmSyncFixture(t)
 	p := f.linkedPeer(t)
 	// note: a decoded refusal is a new value with the text of auth.ErrNotPermitted.
@@ -417,6 +420,11 @@ func TestPeerThatRefusesFollowIsRetriedOnlyOnNextLinkUp(t *testing.T) {
 
 	f.linkUp(t, p)
 	p.requireOpened(t)
+	for range maxSwarmRefusals - 1 {
+		f.clock.wait(t)
+		f.clock.step(t)
+		p.requireOpened(t)
+	}
 	f.requireNoWait(t)
 	p.requireNotOpened(t)
 

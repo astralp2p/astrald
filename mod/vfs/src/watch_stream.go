@@ -22,21 +22,35 @@ type watchStream struct {
 	lastWD  astral.Int32
 }
 
-// openWatchStream opens a stream on the VFS. The caller closes it.
-func (v *vfs) openWatchStream(ctx *astral.Context) (*watchStream, error) {
-	vol, err := v.volume(ctx, readAt(""))
+// openWatchStream opens a stream on the VFS for a caller that may read path, or the whole VFS when path is empty. The
+// caller closes it.
+//
+// why a path: the evaluator of a VFS may allow a caller some paths only.
+// note: path limits no watch. Each add_watch asks for its own path.
+func (v *vfs) openWatchStream(ctx *astral.Context, path string) (*watchStream, error) {
+	vol, err := v.volume(ctx, readAt(path))
 	if err != nil {
 		return nil, err
+	}
+	if path != "" {
+		if _, err = parsePath(path); err != nil {
+			return nil, err
+		}
 	}
 
 	unlock := v.mod.lockVFS(vol.ID)
 	defer unlock()
 
 	watches, _ := v.mod.vfsWatches.Set(vol.ID, newVFSWatches())
-	if watches.streams >= v.mod.config.WatchInstanceLimit {
+	// why a limit per caller: one caller must not take every place from the peers that sync from this VFS.
+	// why not for the VFS identity: the places are its own.
+	caller := v.caller.String()
+	if watches.streams >= v.mod.config.WatchInstanceLimit ||
+		!v.caller.IsEqual(v.id) && watches.byCaller[caller] >= v.mod.config.WatchCallerLimit {
 		return nil, vfsapi.ErrTooManyInstances
 	}
 	watches.streams++
+	watches.byCaller[caller]++
 
 	return &watchStream{
 		vfs:        v,
@@ -56,6 +70,11 @@ func (s *watchStream) close() {
 		s.vfsWatches.remove(w)
 	}
 	s.vfsWatches.streams--
+
+	caller := s.vfs.caller.String()
+	if s.vfsWatches.byCaller[caller]--; s.vfsWatches.byCaller[caller] == 0 {
+		delete(s.vfsWatches.byCaller, caller)
+	}
 }
 
 // handleAddWatch answers an add_watch request with the watch descriptor, or with the reason it is refused.

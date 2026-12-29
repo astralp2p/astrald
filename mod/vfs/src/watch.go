@@ -14,6 +14,7 @@ import (
 type vfsWatches struct {
 	byEntry    map[int64][]*watch // keyed by row ID
 	streams    uint64             // the open vfs.watch queries
+	byCaller   map[string]uint64  // the open queries of each caller
 	lastCookie astral.Uint32
 }
 
@@ -31,7 +32,9 @@ type entryEvent struct {
 	vfsapi.WatchEvent
 }
 
-func newVFSWatches() *vfsWatches { return &vfsWatches{byEntry: map[int64][]*watch{}} }
+func newVFSWatches() *vfsWatches {
+	return &vfsWatches{byEntry: map[int64][]*watch{}, byCaller: map[string]uint64{}}
+}
 
 // nextCookie returns the cookie of the next move, never 0.
 func (v *vfsWatches) nextCookie() astral.Uint32 {
