@@ -49,10 +49,13 @@ func (s State) onlyLevelDiffers(o State) bool {
 	return s == o
 }
 
+// HasBattery reports whether the device has a battery.
+func (s State) HasBattery() bool { return s.Battery != (sysapi.Battery{}) }
+
 // Attachments returns the attachments of the sys offering that describe s.
 func (s State) Attachments() []astral.Object {
 	list := []astral.Object{&sysapi.PowerSource{Source: astral.String8(s.Source)}}
-	if s.Battery != (sysapi.Battery{}) {
+	if s.HasBattery() {
 		list = append(list, &s.Battery)
 	}
 	return list

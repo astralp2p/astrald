@@ -134,6 +134,8 @@ var opActions = map[string][]string{
 	"shell.shell": {"shell.OpenShellAction", "shell.SudoAction"},
 	"shell.spec":  {"why: lists op names, changes no state"},
 
+	"sys.battery":          {"why: answers a local caller about its own device"},
+	"sys.device":           {"why: answers a local caller about its own device"},
 	"sys.register_manager": {"why: only a fresh node answers"},
 
 	"tcp.close_ephemeral_listener": {"tcp.ManageListenerAction"},

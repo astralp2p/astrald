@@ -57,9 +57,8 @@ func newDevice(t *testing.T, s power.State) *testDevice {
 	t.Helper()
 	d := &testDevice{services: &fakeServices{}}
 	d.detect(s)
-	var err error
-	d.Provider, err = register(d.services, nil, func() power.State { return *d.detected.Load() })
-	if err != nil {
+	d.Provider = newProvider(nil, func() power.State { return *d.detected.Load() })
+	if err := d.Register(d.services); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	return d
@@ -96,7 +95,7 @@ func TestRegisterOffersSys(t *testing.T) {
 
 func TestRegisterReturnsARefusal(t *testing.T) {
 	refused := errors.New("name taken")
-	if _, err := register(&fakeServices{err: refused}, nil, power.Read); !errors.Is(err, refused) {
+	if err := NewProvider().Register(&fakeServices{err: refused}); !errors.Is(err, refused) {
 		t.Fatalf("register: %v; want %v", err, refused)
 	}
 }
@@ -185,6 +184,28 @@ func TestAPollFindsTheChargerUnplugged(t *testing.T) {
 		synctest.Wait()
 		if b := d.services.battery(); d.services.changed.Load() != 1 || b.State != "discharging" {
 			t.Fatalf("%v updates, battery %+v; want 1, discharging", d.services.changed.Load(), b)
+		}
+	})
+}
+
+// TestFactsFollowWithoutServices: a node without the services module keeps its
+// facts up to date for the ops.
+func TestFactsFollowWithoutServices(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var detected atomic.Pointer[power.State]
+		plugged, unplugged := power.State{Source: "external"}, onBattery(80)
+		detected.Store(&plugged)
+		d := &testDevice{Provider: newProvider(nil, func() power.State { return *detected.Load() })}
+		defer d.follow(t)()
+
+		if got := d.Power(); got != plugged {
+			t.Fatalf("power %+v; want %+v", got, plugged)
+		}
+		detected.Store(&unplugged)
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		if got := d.Power(); got != unplugged {
+			t.Fatalf("power %+v after a poll; want %+v", got, unplugged)
 		}
 	})
 }

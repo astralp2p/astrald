@@ -1,12 +1,12 @@
-// Package device offers the facts about the device the node runs on as the
-// native service sys.
+// Package device holds the facts about the device the node runs on and offers
+// them as the native service sys.
 //
 // A fact flows one way. The host platform reports it in a Platform, or the node
 // detects it with the packages system and power. A Provider merges the two,
 // field by field, and offers the result when it differs from the last offering.
 //
 // The Platform is shared, under its own mutex. The offered facts are written by
-// the goroutine of Register, then of Run, and read by any. The rest of a
+// the goroutine of NewProvider, then of Run, and read by any. The rest of a
 // Provider belongs to that one goroutine.
 //
 // Contract: .ai/system/protocols/sys/README.md#device
@@ -26,29 +26,29 @@ import (
 	"github.com/astralp2p/astrald/mod/sys/src/system"
 )
 
-// Provider answers for the service sys with the device facts.
+// Provider holds the device facts and answers for the service sys with them.
 type Provider struct {
 	platform     *Platform
 	osVersion    string // as detected; "": not known
 	memoryTotal  uint64 // as detected; 0: not known
 	power        *power.Meter
-	registration services.Registration
+	registration services.Registration // nil in a node without the services module
 
-	// offered is what Evaluate answers; it is set before the registration.
+	// offered is what Evaluate, Facts and Power answer; it is never nil.
 	offered atomic.Pointer[facts]
 }
 
 var _ services.Evaluator = &Provider{}
 
-// Register reads the device facts and makes the node the provider of the sys
-// service. Run keeps the offering up to date.
-func Register(s services.Module) (*Provider, error) {
-	return register(s, HostPlatform, power.Read)
+// NewProvider returns a Provider that has read the device facts. Run keeps them
+// up to date.
+func NewProvider() *Provider {
+	return newProvider(HostPlatform, power.Read)
 }
 
-// register is Register with the two sources of facts that change: the platform,
-// which can be nil, and the reader of the power state.
-func register(s services.Module, platform *Platform, readPower func() power.State) (*Provider, error) {
+// newProvider is NewProvider with the two sources of facts that change: the
+// platform, which can be nil, and the reader of the power state.
+func newProvider(platform *Platform, readPower func() power.State) *Provider {
 	if platform == nil {
 		platform = NewPlatform()
 	}
@@ -60,19 +60,28 @@ func register(s services.Module, platform *Platform, readPower func() power.Stat
 	}
 	first, _ := p.next()
 	p.offered.Store(&first)
+	return p
+}
 
-	var err error
+// Register makes the node the provider of the sys service. It is called before
+// Run.
+func (p *Provider) Register(s services.Module) (err error) {
 	p.registration, err = s.RegisterNative([]string{sysapi.Service}, p)
-	if err != nil {
-		return nil, err
-	}
-	return p, nil
+	return err
 }
 
 // Evaluate offers the device facts to every caller.
 func (p *Provider) Evaluate(*astral.Identity, string) *servicesapi.Update {
-	return &servicesapi.Update{Available: true, Info: p.offered.Load().bundle()}
+	info := astral.NewBundle()
+	_ = info.Append(p.Facts()...)
+	return &servicesapi.Update{Available: true, Info: info}
 }
+
+// Facts returns the offered device facts, one object per fact.
+func (p *Provider) Facts() []astral.Object { return p.offered.Load().list() }
+
+// Power returns the offered power state.
+func (p *Provider) Power() power.State { return p.offered.Load().power }
 
 // Run offers the device facts as they change, until ctx ends.
 func (p *Provider) Run(ctx context.Context) {
@@ -97,7 +106,9 @@ func (p *Provider) advertise() (refreshIn time.Duration) {
 	next, refreshIn := p.next()
 	if next != *p.offered.Load() {
 		p.offered.Store(&next)
-		p.registration.Changed()
+		if p.registration != nil {
+			p.registration.Changed()
+		}
 	}
 	return refreshIn
 }

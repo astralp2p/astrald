@@ -59,27 +59,24 @@ type Module struct {
 	// OpRegisterManager.
 	mu sync.Mutex
 
-	// device offers the device facts; nil in a node without the services module.
+	// device holds the device facts.
 	device *device.Provider
 }
 
 var _ sys.Module = &Module{}
 
 // Prepare offers the device facts as the service sys.
-func (mod *Module) Prepare(context.Context) (err error) {
+func (mod *Module) Prepare(context.Context) error {
 	if mod.Services == nil {
 		mod.log.Logv(1, "no services module; the device facts are not advertised")
 		return nil
 	}
-	mod.device, err = device.Register(mod.Services)
-	return err
+	return mod.device.Register(mod.Services)
 }
 
-// Run keeps the offered device facts up to date.
+// Run keeps the device facts up to date.
 func (mod *Module) Run(ctx *astral.Context) error {
-	if mod.device != nil {
-		mod.device.Run(ctx)
-	}
+	mod.device.Run(ctx)
 	return nil
 }
 

@@ -18,9 +18,9 @@ type facts struct {
 	power       power.State
 }
 
-// bundle returns the attachments of the sys offering, in the order of
+// list returns the facts as the attachments of the sys offering, in the order of
 // .ai/system/protocols/sys/README.md.
-func (f facts) bundle() *astral.Bundle {
+func (f facts) list() []astral.Object {
 	list := []astral.Object{
 		&sysapi.DeviceClass{Class: astral.String8(core.BuildDeviceClass())},
 		&sysapi.DeviceOS{OS: astral.String8(runtime.GOOS)},
@@ -35,9 +35,5 @@ func (f facts) bundle() *astral.Bundle {
 		MemoryTotal: astral.Uint64(f.memoryTotal),
 	})
 	list = append(list, f.power.Attachments()...)
-	list = append(list, &sysapi.AstraldVersion{Version: astral.String8(core.BuildVersion())})
-
-	b := astral.NewBundle()
-	_ = b.Append(list...)
-	return b
+	return append(list, &sysapi.AstraldVersion{Version: astral.String8(core.BuildVersion())})
 }

@@ -11,8 +11,8 @@ import (
 	"github.com/astralp2p/astrald/mod/sys/src/power"
 )
 
-// TestBundleHoldsTheDocumentedAttachments reads the bundle back as a consumer does.
-func TestBundleHoldsTheDocumentedAttachments(t *testing.T) {
+// TestTheOfferingHoldsTheDocumentedAttachments reads the offering back as a consumer does.
+func TestTheOfferingHoldsTheDocumentedAttachments(t *testing.T) {
 	full := facts{osVersion: "Ubuntu 24.04.1 LTS", memoryTotal: 1 << 34, power: power.State{
 		Source: "battery", Battery: sysapi.Battery{Level: 80, State: "discharging"},
 	}}
@@ -39,8 +39,10 @@ func TestBundleHoldsTheDocumentedAttachments(t *testing.T) {
 
 func attachments(t *testing.T, f facts) (types []string) {
 	t.Helper()
+	p := newProvider(nil, power.Read)
+	p.offered.Store(&f)
 	var buf bytes.Buffer
-	if _, err := f.bundle().WriteTo(&buf); err != nil {
+	if _, err := p.Evaluate(nil, sysapi.Service).Info.WriteTo(&buf); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	read := astral.NewBundle()
