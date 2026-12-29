@@ -54,6 +54,9 @@ type Config struct {
 	// WatchInstanceLimit is how many vfs.watch queries may be open on one VFS.
 	WatchInstanceLimit uint64 `yaml:"watch_instance_limit"`
 
+	// WatchCallerLimit is how many of them one caller may hold open on a VFS of another identity.
+	WatchCallerLimit uint64 `yaml:"watch_caller_limit"`
+
 	// WatchLimit is how many watches one vfs.watch query may hold.
 	WatchLimit uint64 `yaml:"watch_limit"`
 
@@ -77,6 +80,7 @@ var defaultConfig = Config{
 	DirectorySweepInterval: 10 * time.Minute,
 	DirectoryGraceTime:     time.Hour,
 	WatchInstanceLimit:     128,
+	WatchCallerLimit:       16,
 	WatchLimit:             8192,
 	WatchQueueLimit:        16384,
 	WatchSendTimeout:       10 * time.Second,
@@ -114,6 +118,7 @@ func (c *Config) checkDirectoryValues(l *log.Logger) {
 func (c *Config) checkWatchValues(l *log.Logger) {
 	d := defaultConfig
 	checkPositive(&c.WatchInstanceLimit, d.WatchInstanceLimit, "watch_instance_limit", l)
+	checkPositive(&c.WatchCallerLimit, d.WatchCallerLimit, "watch_caller_limit", l)
 	checkPositive(&c.WatchLimit, d.WatchLimit, "watch_limit", l)
 	checkPositive(&c.WatchQueueLimit, d.WatchQueueLimit, "watch_queue_limit", l)
 	checkPositive(&c.WatchSendTimeout, d.WatchSendTimeout, "watch_send_timeout", l)

@@ -12,6 +12,7 @@ type opWatchArgs struct {
 	Out  string
 	VFS  *astral.Identity
 	Name *string // the VFS name; nil names vfsapi.DefaultName
+	Path string  // the path the opening asks to read; empty asks for the whole VFS
 }
 
 // OpWatch opens a two-way stream that reports the changes of a VFS, as inotify does. It answers ack, then takes
@@ -21,7 +22,7 @@ func (mod *Module) OpWatch(ctx *astral.Context, q *routing.IncomingQuery, args o
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	s, err := mod.openArg(q.Caller(), args.VFS, args.Name).openWatchStream(ctx)
+	s, err := mod.openArg(q.Caller(), args.VFS, args.Name).openWatchStream(ctx, args.Path)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
