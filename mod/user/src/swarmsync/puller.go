@@ -71,9 +71,9 @@ type Puller struct {
 	Add func(ctx *astral.Context, obj astral.Object) error
 	// Head returns the number of entries in the local set.
 	Head func() uint64
-	// Follow streams a ref for each entry of peer's set
-	// (user.follow_swarm_state). A nil ref ends the snapshot. The error is set
-	// once the channel closes.
+	// Follow streams a ref for each entry file of peer's set (vfs.ls), then one
+	// for each file written later (vfs.watch). A nil ref ends the snapshot. The
+	// error is set once the channel closes.
 	Follow func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error)
 	// Read fetches the entry ref names from peer, its ID checked. An error
 	// wrapping ErrRejected is never fetched again; any other is ErrNotRead.

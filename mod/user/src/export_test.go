@@ -1,6 +1,8 @@
 package user
 
 import (
+	"sync/atomic"
+
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
@@ -17,6 +19,29 @@ func (mod *Module) SwarmFilesForTest() swarmstate.Files {
 // the node.
 func (mod *Module) WatchSwarmFilesForTest(ctx *astral.Context, changed func()) error {
 	return mod.watchSwarmFiles(ctx, changed)
+}
+
+// ErrSwarmWatchLostForTest ends a watch or a follow that may miss a change.
+var ErrSwarmWatchLostForTest = errSwarmWatchLost
+
+// FollowSwarmStateForTest opens a second follow of the SwarmState files of peer,
+// of the kinds of the node and of the kind folders named more.
+func (mod *Module) FollowSwarmStateForTest(ctx *astral.Context, peer *astral.Identity, out chan<- *user.SwarmStateRef, more ...string) error {
+	f := mod.newSwarmFollower(peer)
+	f.kinds = append(f.kinds, more...)
+	return f.run(ctx, out)
+}
+
+// ErrTooManyFilesForTest ends a follow of a peer that lists too many files.
+var ErrTooManyFilesForTest = errTooManyFiles
+
+// ListSwarmFolderForTest lists the folder of kind of peer as a follow does that
+// may still take room files.
+func (mod *Module) ListSwarmFolderForTest(ctx *astral.Context, peer *astral.Identity, kind string, room int64) error {
+	var count atomic.Int64
+	count.Store(maxFollowFiles - room)
+	_, err := mod.newSwarmFollower(peer).listFolder(ctx.WithIdentity(mod.node.Identity()), kind, &count)
+	return err
 }
 
 // SwarmStoreForTest returns the SwarmState of the node.
