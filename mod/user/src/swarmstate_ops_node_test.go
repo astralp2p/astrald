@@ -84,7 +84,7 @@ func TestMemberReadsSwarmStateOverRealLink(t *testing.T) {
 	refs, errp := clientTo(b, a).FollowSwarmState(ctx, false)
 	n := 0
 	for ref := range refs {
-		data, err := filesClientTo(b, a).Read(ctx, a.Identity(), ref.Path(), 0)
+		data, err := filesClientTo(b, a).Read(ctx, a.Identity(), ref.Path(), 0, 0)
 		if err != nil {
 			t.Fatalf("read %v: %v", ref.Path(), err)
 		}
@@ -123,7 +123,7 @@ func TestMemberReadsSwarmStateOverRealLink(t *testing.T) {
 	if _, err := swarmFilesOf(t, a).Write(ctx, misnamed, data); err != nil {
 		t.Fatalf("write %v: %v", misnamed, err)
 	}
-	if got, err := filesClientTo(b, a).Read(ctx, a.Identity(), user.SwarmStateDir+"/"+misnamed, 0); err == nil {
+	if got, err := filesClientTo(b, a).Read(ctx, a.Identity(), user.SwarmStateDir+"/"+misnamed, 0, 0); err == nil {
 		t.Errorf("read the misnamed file = %d bytes; want refused", len(got))
 	}
 }
@@ -249,7 +249,7 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 	for _, id := range usersrc.SwarmIDsForTest(store) {
 		entry, _ := store.Get(id)
 		path := (&user.SwarmStateRef{ID: id, Kind: astral.String8(entry.ObjectType())}).Path()
-		if data, err := filesClientTo(from, to).Read(ctx, to.Identity(), path, 0); err == nil {
+		if data, err := filesClientTo(from, to).Read(ctx, to.Identity(), path, 0, 0); err == nil {
 			t.Errorf("read %v on %v = %d bytes; want refused", path, to.Identity(), len(data))
 		}
 	}
