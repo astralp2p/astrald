@@ -2,11 +2,13 @@ package user_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/apphost"
+	apphostclient "github.com/astralp2p/astral-go/api/apphost/client"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/indexing"
 	"github.com/astralp2p/astral-go/api/nodes"
@@ -15,7 +17,9 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
+	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
 	"github.com/astralp2p/astrald/mod/crypto"
 	usersrc "github.com/astralp2p/astrald/mod/user/src"
@@ -149,6 +153,102 @@ func TestHostLocalActionIsNotApproved(t *testing.T) {
 
 	if _, err := a.User(activeContractOf(a).Issuer).AnswerRequest(ctx, requestID, true, "node"); err == nil || !strings.Contains(err.Error(), "no power") {
 		t.Fatalf("user.answer_request for a RegisterFinder request: %v; want no power", err)
+	}
+}
+
+// TestMemberHostFilesOnlyWhatAnApproverCanGrant: on Member host b, wired as
+// astrald wires it, apphost.request_contract refuses an action no approver can
+// grant, names it and files nothing, and files a request for each read the
+// user passes on. Once a expels b, nobody may approve such a request, and the
+// user and the manager a each decline it. Before that, b may not.
+func TestMemberHostFilesOnlyWhatAnApproverCanGrant(t *testing.T) {
+	a, b := runJoinedPair(t)
+	storeA, storeB, userID := swarmStoreOf(t, a), swarmStoreOf(t, b), activeContractOf(a).Issuer
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	app := provisionApp(t, b)
+	client := apphostclient.New(b.Identity(), core.NewClientAs(b.Node, app))
+	scope := &services.DiscoveryScope{Rules: []*services.DiscoveryRule{{Services: []astral.String8{"player"}}}}
+
+	for _, clause := range []*auth.Clause{
+		clauseOf(user.SeeSwarmAction{}.ObjectType()),
+		clauseOf(services.DiscoverServiceAction{}.ObjectType(), scope),
+		clauseOf(vfs.WriteAction{}.ObjectType(), app),
+	} {
+		_, err := client.RequestContract(ctx, []*auth.Clause{clauseOf(readObject), clause}, func(obj astral.Object) {
+			t.Errorf("a request for %v sent %v; want nothing filed", clause.Type, obj)
+		})
+		if err == nil || !strings.Contains(err.Error(), string(clause.Type)+": no approver can grant it") {
+			t.Errorf("a request for %v answered %v; want it refused as one no approver can grant", clause.Type, err)
+		}
+	}
+
+	var id *astral.ObjectID
+	for _, clause := range []*auth.Clause{
+		clauseOf(objectsapi.SearchObjectAction{}.ObjectType()),
+		clauseOf(vfs.ReadAction{}.ObjectType(), app),
+		clauseOf(readObject),
+	} {
+		id = nil
+		callCtx, stop := ctx.WithCancel()
+		_, err := client.RequestContract(callCtx, []*auth.Clause{clause}, func(obj astral.Object) {
+			id, _ = obj.(*astral.ObjectID)
+			stop()
+		})
+		stop()
+		if id == nil || !storeB.Has(id) {
+			t.Fatalf("a request for %v answered %v and filed %v; want it filed", clause.Type, err, id)
+		}
+	}
+	nodetest.WaitFor(t, "a holds the request", func() bool { return storeA.Has(id) })
+	if _, err := b.User(userID).AnswerRequest(ctx, id, false, "node"); err == nil || !strings.Contains(err.Error(), "no power") {
+		t.Errorf("the Member b declines the request: %v; want no power", err)
+	}
+
+	if _, err := usersOf(a).Expel(ctx, b.Identity()); err != nil {
+		t.Fatalf("expel b: %v", err)
+	}
+	for as, issuer := range map[string]*astral.Identity{"node": a.Identity(), "user": userID} {
+		if _, err := a.User(userID).AnswerRequest(ctx, id, true, as); err == nil || !strings.Contains(err.Error(), "no power") {
+			t.Errorf("approve as the %v once the filer is expelled: %v; want no power", as, err)
+		}
+		answer, err := a.User(userID).AnswerRequest(ctx, id, false, as)
+		if d, ok := answer.(*user.SignedDecline); err != nil || !ok || !d.Issuer.IsEqual(issuer) {
+			t.Errorf("decline as the %v once the filer is expelled: %v, %v; want its Decline", as, answer, err)
+		}
+	}
+}
+
+// TestManagerGrantsWhatTheUserGrants: for every type the node knows, a manager
+// can grant a clause of it when the user can, and not otherwise.
+//
+// why: apphost.request_contract asks what the user can grant and files nothing
+// else, so an action only a manager could grant would be refused.
+func TestManagerGrantsWhatTheUserGrants(t *testing.T) {
+	a := runClaimed(t, "")
+	ctx := astral.NewContext(nil)
+	var granted []string
+	for _, typ := range astral.DefaultBlueprints().OrderedBlueprints() {
+		action, ok := astral.New(typ).(auth.Authorizable)
+		if _, role := action.(auth.Role); !ok || role {
+			continue
+		}
+		grants := func(issuer *astral.Identity) bool {
+			action.SetActor(issuer)
+			return authOf(a).AuthorizeIssuer(ctx, action)
+		}
+		byUser, byManager := grants(activeContractOf(a).Issuer), grants(a.Identity())
+		if byUser != byManager {
+			t.Errorf("%v: the user grants it %v and a manager %v; want the same", typ, byUser, byManager)
+		}
+		if byUser {
+			granted = append(granted, typ)
+		}
+	}
+	slices.Sort(granted)
+	want := []string{readObject, objectsapi.SearchObjectAction{}.ObjectType(), vfs.ReadAction{}.ObjectType()}
+	if !slices.Equal(granted, want) {
+		t.Errorf("the user grants %v; want %v", granted, want)
 	}
 }
 

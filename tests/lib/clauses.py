@@ -18,8 +18,9 @@ Who answers (astrald `mod/user/src/answer_contract.go`):
   but for a Privileged filer only.
 
 An answer `as=node` on a Member or Trusted node, or on the host that filed the
-request, is refused `no power`. A clause for a role, or for an action that is
-not grantable (`auth.ValidateClause` in astral-go), StoreObject among them, is
+request, is refused `no power`. A clause for a role (`auth.ValidateClause` in
+astral-go), or for an action that no approver can grant (`auth.CheckGrant` in
+astrald `mod/auth`), StoreObject among them, is
 refused by `apphost.request_contract` at once with `invalid clause`, and no
 answer gives it.
 

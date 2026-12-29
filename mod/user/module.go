@@ -88,10 +88,12 @@ type Module interface {
 	// Either answer needs the answer action of the request's kind for signer,
 	// from the user module or the SwarmKindProvider that owns the kind;
 	// without it AnswerAs returns ErrNoPower, and for a kind with no answer
-	// kind ErrNotAnswerable. The signer's key signs the answer, and a key this
-	// node does not hold or bind returns an error that writes nothing. A
-	// ContractRequest is the exception in part: this node proposes its link
-	// and signs the proposal, and the signer issues the link. An expired
+	// kind ErrNotAnswerable. A kind may ask another action for a decline: a
+	// ContractRequest asks SwarmManagerRole. The signer's key signs the answer,
+	// and a key this node does not hold or bind returns an error that writes
+	// nothing. An approved ContractRequest is the exception in part: this node
+	// proposes its link and signs the proposal, and the signer issues the
+	// link. An expired
 	// request returns ErrRequestExpired, and a request filed later than now
 	// ErrRequestFromFuture. A repeated answer returns the entries of the first.
 	//

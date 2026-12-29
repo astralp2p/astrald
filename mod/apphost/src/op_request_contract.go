@@ -14,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/mod/apphost"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // ErrNoClauses answers an apphost.request_contract that asks for no clause.
@@ -49,7 +50,7 @@ type opRequestContractArgs struct {
 // OpRequestContract answers an app this node hosts with a contract from this
 // node to the app that carries the clauses it asks for. The app sends the
 // clauses, each with its constraints, ended by eos; the op files them with
-// Delegation zero.
+// Delegation zero. It refuses a clause that no approver can grant.
 //
 // When a live chain link covers the clauses, the op answers it at once: a
 // contract from this node to the app that holds each clause and names a
@@ -102,10 +103,9 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	if len(asked) == 0 {
 		return ch.Send(astral.Err(ErrNoClauses))
 	}
-	for _, c := range asked {
-		if err := authapi.ValidateClause(c, true); err != nil {
-			return ch.Send(astral.Err(err))
-		}
+	// why the user: a manager passes on no action that the user does not.
+	if err := authmod.CheckGrant(ctx, mod.Auth, mod.User.Identity(), asked); err != nil {
+		return ch.Send(astral.Err(err))
 	}
 
 	self := mod.node.Identity()

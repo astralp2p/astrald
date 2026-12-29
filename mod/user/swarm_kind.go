@@ -137,6 +137,9 @@ type SwarmSet interface {
 type AnswerKind struct {
 	// Action returns the answer action signer needs to answer the request id.
 	Action func(signer *astral.Identity, id *astral.ObjectID) auth.Authorizable
+	// Decline returns the action signer needs to decline the request id. A nil
+	// Decline asks Action.
+	Decline func(signer *astral.Identity, id *astral.ObjectID) auth.Authorizable
 	// Approve returns the entries that carry signer's approval of the request
 	// id, stored as req, the approval first. It adds none of them, and returns
 	// the entries of an earlier approval when the set holds them. A nil

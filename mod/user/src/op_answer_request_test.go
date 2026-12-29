@@ -184,7 +184,7 @@ func requireAsked(t *testing.T, a *answerAuth, actor *astral.Identity, want stri
 }
 
 // TestDeclineAsksTheKindAction: a decline of a request of any kind asks auth
-// once for the answer action of its kind, with the signer, the node by
+// once for the action its kind asks of a decline, else its answer action, with the signer, the node by
 // default, as actor. A signer that auth refuses gets "no power" and the set
 // stays as it was; one that auth allows gets a Decline of the request that the
 // node key signs, and the set holds it.
@@ -197,6 +197,9 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 			}
 			id, caller := mustID(t, req), astral.GenerateIdentity()
 			want := kind.action(caller, id, req).ObjectType()
+			if kind.decline != nil {
+				want = kind.decline(caller, id).ObjectType()
+			}
 
 			refused := newAnswerFixture(t, false, req)
 			before := SwarmIDsForTest(refused.mod.swarmState)

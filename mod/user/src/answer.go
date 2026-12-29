@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	userapi "github.com/astralp2p/astral-go/api/user"
@@ -34,10 +35,17 @@ func (mod *Module) AnswerAs(ctx *astral.Context, signer *astral.Identity, id *as
 	}
 
 	kind, ok := mod.kinds.answers[req.ObjectType()]
+	var action authapi.Authorizable
 	switch {
 	case !ok:
 		return nil, usermod.ErrNotAnswerable
-	case !mod.Auth.Authorize(ctx, kind.Action(signer, id)):
+	case !approve && kind.Decline != nil:
+		action = kind.Decline(signer, id)
+	default:
+		action = kind.Action(signer, id)
+	}
+	switch {
+	case !mod.Auth.Authorize(ctx, action):
 		return nil, usermod.ErrNoPower
 	case approve && kind.Approve != nil:
 		return kind.Approve(ctx, signer, id, req)

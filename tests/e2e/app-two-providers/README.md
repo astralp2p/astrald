@@ -58,8 +58,8 @@ observes the providers.
 
 A contract no longer grants an app `DiscoverServiceAction`: only the User and a
 swarm manager hold it (`mod/user/src/authorizers.go`,
-`mod/services/src/authorizers.go`), and `apphost.request_contract` for a
-discovery clause ends "no power". The consumer asks for none: it is hosted on
+`mod/services/src/authorizers.go`), and `apphost.request_contract` refuses a
+discovery clause with "no approver can grant it". The consumer asks for none: it is hosted on
 node1, so it is a swarm caller and finds the open providers all the same
 (`isSwarmCaller`, `mod/services/src/visibility.go`); its discovery names
 `echo-pair` in `services.not_granted`, which this test does not judge. The

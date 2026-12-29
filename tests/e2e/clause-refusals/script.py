@@ -25,8 +25,8 @@ Last, the clause of a derived action, one whose authorizer asks a role
 (DERIVED): the User asks `auth.sign_contract` for it, and the third app asks
 `apphost.request_contract` for it. Nothing in the clause rule refuses it
 (astral-docs `protocols/auth/README.md`, "Kinds of type": every registered
-action type may be a clause), so the request is filed and waits for an answer
-nobody gives; the driver stops waiting after PENDING seconds.
+action type may be a clause), so the contract is signed. The request is refused
+all the same, since no approver can grant the action.
 
 why raw JSON for the request: astral-py binds no `apphost.request_contract`,
 and `lib/clauses.py` sends the node's own JSON form of a clause.
@@ -144,7 +144,7 @@ async def main():
             granted["clauses"] = [c["Type"] for c in answer["Contract"]["Clauses"]]
         out["request_control"] = granted
 
-    # the derived action: no refusal at either op
+    # the derived action: signed, and refused as a request
     async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as u:
         r = await attempt(u.auth.sign_contract(contract(user, DERIVED, 0, False)))
         r["signed_both"] = (not r["refused"] and r.pop("answer").issuer_sig is not None)

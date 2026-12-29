@@ -44,9 +44,9 @@ func RequestClauses(ctx *astral.Context, app, answerer *astrald.Client, clauses 
 //     links its app.
 //
 // An answer as "node" on a Member or Trusted node, or on the host that filed
-// the request, is refused "no power". A clause for an action that is not
-// grantable (auth.ValidateClause in astral-go), StoreObject among them, is
-// refused by apphost.request_contract at once with "not grantable", and no
+// the request, is refused "no power". A clause for an action that no approver
+// can grant (auth.CheckGrant in mod/auth), StoreObject among them, is refused
+// by apphost.request_contract at once with "no approver can grant it", and no
 // answer gives it.
 //
 // why the answerer tries again: the request of an app on a Member host reaches

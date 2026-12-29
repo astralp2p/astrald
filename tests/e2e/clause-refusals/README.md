@@ -8,8 +8,8 @@ clause an app asks its host for. A refused clause answers `invalid clause:
 before the signer rule is asked and before anything is filed.
 
 - **env** node · **start** `bootstrap-user-software-key`'s world · **saves** —
-  (it leaves three apps on node1: one with no clause, one holding ReadObject
-  and one with a request open for a derived action)
+  (it leaves three apps on node1: two with no clause and one holding
+  ReadObject)
 - **driver** `script.py` — as the User, register three apps. For each of eight
   clauses, ask `auth.sign_contract` for a User-to-User contract with that
   clause alone, and, as the first app, ask `apphost.request_contract` for it:
@@ -26,8 +26,8 @@ before the signer rule is asked and before anything is filed.
   rule's own text and as neither the signer guard (`authorize ...`) nor a
   missing key (`sign as ...`); the member role at Delegation 0 is signed and
   refused by the request; the derived action is signed and its request is
-  filed and waiting; node1, asked as the User, holds no open request for the
-  first app and one for the third.
+  refused as one no approver can grant; node1, asked as the User, holds no open
+  request for the first app or the third.
 
 ## What the six cells of the ticket read at this revision
 
@@ -37,13 +37,14 @@ astral-docs `protocols/auth/README.md` ("Kinds of type"), they are:
 | kind | `auth.sign_contract` | `apphost.request_contract` |
 |------|----------------------|----------------------------|
 | role at Delegation above 0 | `a role is not delegable` | `a role is not requestable`: the op zeroes Delegation first, then refuses every role, so a role at Delegation 0 is refused the same |
-| derived action | signed: every registered action may be a clause | filed: the request waits for an approver |
+| derived action | signed: every registered action may be a clause | `no approver can grant it` |
 | a type the node does not know | `unknown type` | `unknown type` |
 
-The derived action is not a refused kind. "Every registered action type may be
-a clause" (astral-docs, auth); a clause that no chain root answers signs and
-grants nothing. This test pins that, so a rule that starts refusing derived
-actions shows here. The same table has more refusals than the ticket's three
+The derived action is not a kind the clause rule refuses. "Every registered
+action type may be a clause" (astral-docs, auth); a clause that no chain root
+answers signs and grants nothing. `apphost.request_contract` refuses it by a
+check of its own: it files only what an approver can grant. This test pins
+both. The same table has more refusals than the ticket's three
 (a bare `role_check`, constraints the action takes not, constraints it needs,
 no type), and the test covers each at both ops, since one rule serves both.
 

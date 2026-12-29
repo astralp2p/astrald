@@ -159,6 +159,14 @@ func newContractHost(t *testing.T, self *astral.Identity) *contractHost {
 	authority.Add(authmod.Func[*userapi.SwarmManagerRole](func(_ *astral.Context, a authapi.Authorizable) bool {
 		return a.Actor().IsEqual(self) && slices.Contains(u.powers, a.ObjectType())
 	}))
+	// why: the user passes on these reads through the trusted member role, as the
+	// user module's rows let it.
+	authority.Add(
+		authmod.Func[*userapi.SwarmTrustedMemberRole](func(_ *astral.Context, a authapi.Authorizable) bool { return a.Actor().IsEqual(u.owner) }),
+		authmod.ByRole[*userapi.SwarmTrustedMemberRole, *objectsapi.ReadObjectAction](),
+		authmod.ByRole[*userapi.SwarmTrustedMemberRole, *objectsapi.SearchObjectAction](),
+		authmod.ByRole[*userapi.SwarmTrustedMemberRole, *vfs.ReadAction](),
+	)
 	app := astral.GenerateIdentity()
 	indexContract(t, authority, self, app, hostedRoleType)
 	return &contractHost{mod: mod, authority: authority, user: u, app: app}
@@ -303,7 +311,7 @@ func checkFiledAndAnswered(t *testing.T, h *contractHost, answers []astral.Objec
 // or has no live parent leaves the op to file a request.
 func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 	seeObjects := unconstrainedClauses(readObjectType)[0]
-	discovery := discoveryClause("echo")
+	readVFS := vfsReadClause(astral.GenerateIdentity())
 	for name, tc := range map[string]struct {
 		parent  bool
 		member  bool
@@ -311,11 +319,11 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 		asked   []*authapi.Clause
 		covered bool
 	}{
-		"covering":                     {parent: true, member: true, named: true, asked: []*authapi.Clause{discovery}, covered: true},
-		"a permit the link misses":     {parent: true, member: true, named: true, asked: []*authapi.Clause{discoveryClause("other")}},
-		"a link that names no request": {parent: true, member: true, asked: []*authapi.Clause{discovery}},
-		"no parent link":               {member: true, named: true, asked: []*authapi.Clause{discovery}},
-		"a parent issuer no member":    {parent: true, named: true, asked: []*authapi.Clause{discovery}},
+		"covering":                     {parent: true, member: true, named: true, asked: []*authapi.Clause{readVFS}, covered: true},
+		"a permit the link misses":     {parent: true, member: true, named: true, asked: []*authapi.Clause{vfsReadClause(astral.GenerateIdentity())}},
+		"a link that names no request": {parent: true, member: true, asked: []*authapi.Clause{readVFS}},
+		"no parent link":               {member: true, named: true, asked: []*authapi.Clause{readVFS}},
+		"a parent issuer no member":    {parent: true, named: true, asked: []*authapi.Clause{readVFS}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			self, approver := astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -325,13 +333,13 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 			}
 			request := requestIDOf(t, "request")
 			if tc.parent {
-				indexLink(t, h.authority, approver, self, request, delegable(seeObjects, 1), delegable(discovery, 1))
+				indexLink(t, h.authority, approver, self, request, delegable(seeObjects, 1), delegable(readVFS, 1))
 			}
 			var named *astral.ObjectID
 			if tc.named {
 				named = request
 			}
-			link := indexLink(t, h.authority, self, h.app, named, seeObjects, discovery)
+			link := indexLink(t, h.authority, self, h.app, named, seeObjects, readVFS)
 
 			answers := requestContract(t, h.mod, h.app, tc.asked)
 
@@ -357,8 +365,9 @@ func TestRequestContractReturnsLiveChainWhenCovering(t *testing.T) {
 // request of their own.
 func TestRequestContractFilesRequestOnce(t *testing.T) {
 	h := newContractHost(t, astral.GenerateIdentity())
-	asked := []*authapi.Clause{delegable(discoveryClause("echo"), 2), unconstrainedClauses(readObjectType)[0]}
-	want := []*authapi.Clause{discoveryClause("echo"), unconstrainedClauses(readObjectType)[0]}
+	readVFS := vfsReadClause(astral.GenerateIdentity())
+	asked := []*authapi.Clause{delegable(readVFS, 2), unconstrainedClauses(readObjectType)[0]}
+	want := []*authapi.Clause{readVFS, unconstrainedClauses(readObjectType)[0]}
 
 	first := requestContract(t, h.mod, h.app, asked)
 	checkFiledAndAnswered(t, h, first, want)
@@ -403,8 +412,8 @@ func TestRequestContractFilesAgainWhenTheAnsweredChainIsNotLive(t *testing.T) {
 }
 
 // TestRequestContractRefusesInvalidClause: a role, even at Delegation 0, an
-// action with constraints it takes not and an invalid clause refuse the call
-// before a request is filed.
+// action with constraints it takes not, an invalid clause and an action no
+// approver can grant refuse the call before a request is filed.
 func TestRequestContractRefusesInvalidClause(t *testing.T) {
 	for name, tc := range map[string]struct {
 		clause *authapi.Clause
@@ -417,6 +426,8 @@ func TestRequestContractRefusesInvalidClause(t *testing.T) {
 		"constrained adopt_node":  {constrainedClause(user.AdoptNodeAction{}.ObjectType()), "takes no constraints"},
 		"an unknown action":       {unconstrainedClauses("test.unknown_action")[0], "unknown type"},
 		"constraints missing":     {unconstrainedClauses(vfs.ReadAction{}.ObjectType())[0], "requires constraints"},
+		"a scoped discovery":      {discoveryClause("echo"), "mod.services.discover_service_action: no approver can grant it"},
+		"the swarm roster":        {unconstrainedClauses(user.SeeSwarmAction{}.ObjectType())[0], "mod.user.see_swarm_action: no approver can grant it"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newContractHost(t, astral.GenerateIdentity())
@@ -670,7 +681,7 @@ func TestContractReadViaFindHasTheStoredObjectID(t *testing.T) {
 	h.user.members = []*astral.Identity{secp256k1api.Identity(secp256k1api.PublicKey(approverKey))}
 
 	request := requestIDOf(t, "request")
-	asked := []*authapi.Clause{discoveryClause("echo", "inference"), unconstrainedClauses(readObjectType)[0]}
+	asked := []*authapi.Clause{vfsReadClause(astral.GenerateIdentity()), unconstrainedClauses(readObjectType)[0]}
 	parent := signedLink(t, approverKey, hostKey, request, delegable(asked[0], 1), delegable(asked[1], 1))
 	link := signedLink(t, hostKey, appKey, request, asked...)
 	for _, sc := range []*authapi.SignedContract{parent, link} {

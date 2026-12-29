@@ -14,11 +14,18 @@ import (
 
 var contractRequestKind = answerKind{
 	action:  contractRequestAction,
+	decline: declineContractRequestAction,
 	approve: approveContractRequest,
 }
 
 func contractRequestAction(actor *astral.Identity, id *astral.ObjectID, _ astral.Object) authapi.Authorizable {
 	return &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(actor), RequestID: id}
+}
+
+// why the role and not the approve action: a request nobody may approve, such as one whose filer left the swarm, can
+// still be declined.
+func declineContractRequestAction(actor *astral.Identity, _ *astral.ObjectID) authapi.Authorizable {
+	return &userapi.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(actor)}}
 }
 
 // approveContractRequest returns signer's Approval, this node's proposal of

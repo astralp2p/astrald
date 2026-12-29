@@ -133,15 +133,5 @@ func (mod *Module) mayApprove(ctx *astral.Context, a *user.ApproveContractReques
 	if !ok || r.IsNil() || r.FiledBy.IsEqual(a.Actor()) || !mod.IsSwarmMember(r.FiledBy) {
 		return false
 	}
-	for _, p := range r.Permits {
-		action, ok := astral.New(string(p.Type)).(authapi.Authorizable)
-		if !ok || authapi.ValidateClause(p, true) != nil {
-			return false
-		}
-		action.SetActor(a.Actor())
-		if !mod.Auth.AuthorizeIssuer(ctx, action) {
-			return false
-		}
-	}
-	return true
+	return authmod.CheckGrant(ctx, mod.Auth, a.Actor(), r.Permits) == nil
 }

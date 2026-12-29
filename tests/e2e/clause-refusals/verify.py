@@ -13,12 +13,12 @@ a missing key (`sign as ...`): the User may sign the contracts of the probes,
 so the clause is their only fault. A role at Delegation 0 is the one clause
 `auth.sign_contract` signs and `apphost.request_contract` refuses.
 
-The derived action is refused by neither op: its contract is signed and its
-request is filed.
+The derived action is a valid clause that no approver can grant: its contract is
+signed and its request is refused.
 
 Last, node1's own state, read here as the User: no request is open for the app
-that asked for the refused clauses, and one is open for the app that asked for
-the derived action.
+that asked for the refused clauses, nor for the app that asked for the derived
+action.
 """
 import asyncio
 
@@ -46,6 +46,7 @@ EXPECTED = {
     "no type": ("missing type", "missing type"),
 }
 READ = "mod.objects.read_object_action"
+DERIVED = "mod.services.advertise_service_action"
 # what a refusal must not read like: the signer guard, or a key the node lacks
 NOT_THE_RULE = ("authorize ", "sign as ")
 
@@ -89,8 +90,9 @@ async def main():
     d = f["derived"]
     assert not d["sign"]["refused"] and d["sign"]["signed_both"], (
         f"auth.sign_contract, derived action: {d['sign']['detail']!r}, want both signatures")
-    assert d["request"] == {"refused": False, "detail": "pending"}, (
-        f"apphost.request_contract, derived action: {d['request']}, want the request filed and waiting")
+    want = f"OpError: invalid clause: {DERIVED}: no approver can grant it"
+    assert d["request"] == {"refused": True, "detail": want}, (
+        f"apphost.request_contract, derived action: {d['request']}, want {want!r}")
 
     async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as u:
         refused = await clauses.open_requests(u, f["app"])
@@ -98,13 +100,13 @@ async def main():
     assert f["open_requests"] == 0 and not refused, (
         f"node1 holds {len(refused)} open contract request(s) for the app whose clauses were all "
         f"refused (the driver counted {f['open_requests']}), want none")
-    assert len(derived) == 1, (
+    assert not derived, (
         f"node1 holds {len(derived)} open contract request(s) for the app that asked for the "
-        "derived action, want 1")
+        "derived action, want none")
 
     print(f"oracle: {len(EXPECTED)} clauses refused by apphost.request_contract and "
           f"{sum(1 for v in EXPECTED.values() if v[0])} by auth.sign_contract with the "
-          "clause rule's text, nothing filed for them; the derived action signed and filed")
+          "clause rule's text, nothing filed for them; the derived action signed and its request refused")
 
 
 asyncio.run(main())

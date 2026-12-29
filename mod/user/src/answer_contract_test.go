@@ -815,3 +815,56 @@ func TestDeclineAsTheUserEndsTheAnswerContractRule(t *testing.T) {
 		})
 	}
 }
+
+// TestManagerDeclinesARequestNobodyMayApprove: a request with a clause that no
+// approver can grant, and one whose filer is no member, are answered "no
+// power" for an approval, and declined by a manager node and by the user. A
+// Member or a Trusted node may not decline any contract request as itself.
+func TestManagerDeclinesARequestNobodyMayApprove(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		member bool
+		action string
+	}{
+		{"a clause nobody can grant", true, userapi.SeeSwarmAction{}.ObjectType()},
+		{"a filer that is no member", false, readObjectType},
+	} {
+		for _, powers := range [][]string{nil, {trustedRole}, managesSwarm} {
+			t.Run(fmt.Sprintf("%v, a node with %v", c.name, powers), func(t *testing.T) {
+				f := newWalkFixture(t, powers)
+				f.holdUserKey()
+				req := clauseRequest(c.action)
+				if c.member {
+					f.fileRequest(t, nil, req)
+				} else if _, err := f.mod.swarmState.Add(nil, req); err != nil {
+					t.Fatalf("add the request: %v", err)
+				}
+				id, before := mustID(t, req), answerIDs(f.mod.swarmState)
+
+				for _, as := range []string{"node", "user"} {
+					requireRefusal(t, f.answerAs(t, f.userID, id, "approve", as, ""), usermod.ErrNoPower.Error())
+				}
+				f.requireUnchanged(t, before)
+
+				if len(powers) == 0 || powers[0] != managerRole {
+					requireRefusal(t, f.answerAs(t, f.userID, id, "decline", "node", ""), usermod.ErrNoPower.Error())
+					f.requireUnchanged(t, before)
+				} else {
+					requireDecline(t, f.answerAs(t, f.userID, id, "decline", "node", ""), f.nodeID, id)
+				}
+				requireDecline(t, f.answerAs(t, f.userID, id, "decline", "user", ""), f.userID, id)
+			})
+		}
+	}
+}
+
+// requireDecline fails unless objs is one Decline of the request id by issuer.
+func requireDecline(t *testing.T, objs []astral.Object, issuer *astral.Identity, id *astral.ObjectID) {
+	t.Helper()
+	if len(objs) != 1 {
+		t.Fatalf("answered %v; want one Decline", objs)
+	}
+	if d, ok := objs[0].(*userapi.SignedDecline); !ok || d.IsNil() || !d.Issuer.IsEqual(issuer) || !d.RequestID.IsEqual(id) {
+		t.Fatalf("answered %v; want the Decline of %v by %v", objs[0], id, issuer)
+	}
+}

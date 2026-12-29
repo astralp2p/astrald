@@ -8,6 +8,7 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/services"
+	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -47,6 +48,15 @@ func discoveryClause(names ...astral.String8) *auth.Clause {
 		panic(err)
 	}
 	return &auth.Clause{Type: astral.String8(services.DiscoverServiceAction{}.ObjectType()), Constraints: cs}
+}
+
+// vfsReadClause returns a clause to read every VFS of owner.
+func vfsReadClause(owner *astral.Identity) *auth.Clause {
+	cs := astral.NewBundle()
+	if err := cs.Append(owner); err != nil {
+		panic(err)
+	}
+	return &auth.Clause{Type: astral.String8(vfs.ReadAction{}.ObjectType()), Constraints: cs}
 }
 
 // routeSending dispatches one query from caller to one op, sends obj as the
