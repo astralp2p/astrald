@@ -12,11 +12,13 @@ make image
 This builds `astrald` and `astral-query` as static binaries (Go >= 1.25.0 in the
 build stage, `CGO_ENABLED=0` — astrald uses pure-Go SQLite) and ships them on
 `alpine`, tagged `astrald:<git describe>` and `astrald:latest`. `docker build
--t astrald .` does the same without the version tag.
+-t astrald .` does the same without the version tag and the version stamp.
 
 The binaries are path-trimmed and stripped: `-trimpath` keeps the build
 directory out of the binary, and `-ldflags="-s -w"` drops the symbol table and
-the DWARF sections, which is about a third of the unstripped size. `make build`
+the DWARF sections, which is about a third of the unstripped size. The `-X
+github.com/astralp2p/astrald/core.Version=<git describe>` linker flag stamps the
+version that `astrald -v` prints, so it equals the image tag. `make build`
 and the image's build stage pass the same flags, so the repository holds one
 recipe for these binaries rather than two.
 
