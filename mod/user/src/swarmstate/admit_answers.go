@@ -5,21 +5,28 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// admitAnswer admits an Approval or a Decline once the set holds the entry its
-// RequestID names and its issuer is the user or a member.
+// admitAnswer admits an Approval or a Decline once the set holds the request
+// its RequestID names and its issuer is the user or a member.
 //
-// why the request first: who may see an answer depends on its request, so a
-// reader can decide on the answer as soon as it enters.
+// why the request first: who may see an answer depends on its request, so no
+// reader meets an answer it cannot place.
+// why Reject for an entry that is no request: an entry ID names one content,
+// so the entry never becomes a request. An answer to an answer would let a
+// member build a chain of any length, which Load admits one level per pass.
 // note: whether the issuer may answer the request is Authorize with the
 // answer action at read, so the answer of any member enters.
-func admitAnswer(set View, swarmUser *astral.Identity, obj astral.Object) Verdict {
+func admitAnswer(set View, kinds Kinds, swarmUser *astral.Identity, obj astral.Object) Verdict {
 	s, _ := answerSigning(obj)
 	requestID := answeredRequest(obj)
 	if s.Signer.IsZero() || requestID == nil {
 		return Reject
 	}
-	if _, ok := set.Get(requestID); !ok {
+	request, ok := set.Get(requestID)
+	if !ok {
 		return NotYet
+	}
+	if _, ok := kinds.Requests[request.ObjectType()]; !ok {
+		return Reject
 	}
 	return anchoredIf(s.Signer.IsEqual(swarmUser) || IsMember(set, swarmUser, s.Signer))
 }

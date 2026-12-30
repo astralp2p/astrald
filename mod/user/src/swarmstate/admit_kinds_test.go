@@ -131,17 +131,21 @@ func answerCases(t *testing.T, u, m key) []anchorCase {
 	request := contractRequest(t, m)
 	requestID := mustID(t, request)
 	withRequest := []astral.Object{membership(t, u, m), request}
+	earlier := approval(t, m, requestID)
+	withAnswer := append(slices.Clone(withRequest), earlier)
 	nilClause := &auth.Contract{Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}
 	return []anchorCase{
 		{"ApprovalByUser", withRequest, approval(t, u, requestID), Accept},
 		{"ApprovalByMember", withRequest, approval(t, m, requestID), Accept},
 		{"ApprovalByNonMemberNotYet", withRequest, approval(t, x, requestID), NotYet},
 		{"ApprovalBeforeRequestNotYet", inSet, approval(t, u, requestID), NotYet},
+		{"ApprovalOfAnAnswerRejected", withAnswer, approval(t, m, mustID(t, earlier)), Reject},
 		{"ApprovalWithoutRequestIDRejected", withRequest, approval(t, u, nil), Reject},
 		{"DeclineByUser", withRequest, decline(t, u, requestID), Accept},
 		{"DeclineByMember", withRequest, decline(t, m, requestID), Accept},
 		{"DeclineByNonMemberNotYet", withRequest, decline(t, x, requestID), NotYet},
 		{"DeclineBeforeRequestNotYet", inSet, decline(t, m, requestID), NotYet},
+		{"DeclineOfAMembershipRejected", withRequest, decline(t, m, mustID(t, withRequest[0])), Reject},
 		{"DeclineWithoutRequestIDRejected", withRequest, decline(t, m, nil), Reject},
 		{"ApprovalWithoutBodyRejected", inSet, &user.SignedApproval{}, Reject},
 		{"ProposalByMember", inSet, proposal(t, m, proposedContract(m, x)), Accept},
