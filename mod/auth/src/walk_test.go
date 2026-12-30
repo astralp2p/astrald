@@ -555,6 +555,43 @@ func TestFuncAnswersOnlyTheCaller(t *testing.T) {
 	}
 }
 
+// TestDelegableAnswersTheIssuerToo: a Delegable row allows its actor as the caller and as the issuer of a contract, at
+// any hop the delegation of the clauses covers, and refuses every other actor and issuer.
+func TestDelegableAnswersTheIssuerToo(t *testing.T) {
+	mod := testModule(t)
+	ctx := astral.NewContext(nil)
+	root, mid, leaf := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	below, stranger, subject := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	mod.Add(authmod.Delegable[*testAction](func(_ *astral.Context, a authapi.Authorizable) bool { return a.Actor().IsEqual(root) }))
+	seedContract(t, mod, root, mid, testClause(1))
+	seedContract(t, mod, mid, leaf, testClause(0))
+	seedContract(t, mod, leaf, below, testClause(0))
+	seedContract(t, mod, stranger, subject, testClause(1))
+
+	for _, c := range []struct {
+		name  string
+		actor *astral.Identity
+		want  bool
+	}{
+		{"root", root, true},
+		{"the subject of root", mid, true},
+		{"the subject of a delegable clause's holder", leaf, true},
+		{"the subject of an undelegable clause's holder", below, false},
+		{"a stranger", stranger, false},
+		{"the subject of a stranger", subject, false},
+	} {
+		if got := mod.Authorize(ctx, action(c.actor)); got != c.want {
+			t.Errorf("%s: Authorize = %v; want %v", c.name, got, c.want)
+		}
+	}
+	if !mod.AuthorizeIssuer(ctx, action(root)) {
+		t.Error("root as issuer: want allow")
+	}
+	if mod.AuthorizeIssuer(ctx, action(stranger)) {
+		t.Error("a stranger as issuer: want deny")
+	}
+}
+
 // TestByRoleAnswersAnIssuerOnlyForAChainRoot: an unmarked role backs an action for the caller alone; a role marked
 // ChainRoot backs it down a chain too.
 func TestByRoleAnswersAnIssuerOnlyForAChainRoot(t *testing.T) {

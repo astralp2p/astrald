@@ -16,6 +16,7 @@ import (
 	"github.com/astralp2p/astral-go/api/services"
 	shellapi "github.com/astralp2p/astral-go/api/shell"
 	userapi "github.com/astralp2p/astral-go/api/user"
+	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	authmod "github.com/astralp2p/astrald/mod/auth"
@@ -291,6 +292,43 @@ func TestNoNodeApprovesADiscoveryRequest(t *testing.T) {
 			requireRefusal(t, f.answer(t, f.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
 			f.requireUnchanged(t, before)
 		})
+	}
+}
+
+// TestOnlyTheUserApprovesAVFSWrite: a manager node writes nothing on its own
+// for a manager filer's request for a VFS write, and answers "no power" as
+// itself, though the user lent it a delegable write of the same VFS. The
+// approval as the user writes the link from the user, for the requested VFS.
+func TestOnlyTheUserApprovesAVFSWrite(t *testing.T) {
+	f := newWalkFixture(t, managesSwarm)
+	vfsID := astral.GenerateIdentity()
+	indexReads(t, f.authority, f.userID, f.nodeID, vfsID, 1)
+	vfses := astral.NewBundle()
+	if err := vfses.Append(vfsID); err != nil {
+		t.Fatalf("list the VFS: %v", err)
+	}
+	clause := &authapi.Clause{Type: astral.String8(vfsapi.WriteAction{}.ObjectType()), Constraints: vfses}
+	req := f.fileRequest(t, managesSwarm, clausesRequest(clause))
+	id, before := mustID(t, req), answerIDs(f.mod.swarmState)
+
+	if out := react(t, f.mod); len(out) != 0 {
+		t.Fatalf("the reactor wrote %v; want nothing", out)
+	}
+	requireRefusal(t, f.answerAs(t, f.userID, id, "approve", "node", ""), usermod.ErrNoPower.Error())
+	f.requireUnchanged(t, before)
+
+	f.holdUserKey()
+	if objs := f.answerAs(t, f.userID, id, "approve", "user", ""); len(objs) != 1 {
+		t.Fatalf("the approval as the user answered %v; want the Approval", objs)
+	}
+	c := requireBatchAs(t, f.storedAfter(len(before)), req, f.key, f.userKey)
+	lent := &vfsapi.WriteAction{Check: authapi.NewCheck(req.FiledBy), VFSID: vfsID}
+	if !c.Clauses[0].Allows(lent) {
+		t.Errorf("the link carries %v; want the write of the requested VFS", c.Clauses[0])
+	}
+	lent.VFSID = astral.GenerateIdentity()
+	if c.Clauses[0].Allows(lent) {
+		t.Error("the link covers a VFS the request does not name")
 	}
 }
 
