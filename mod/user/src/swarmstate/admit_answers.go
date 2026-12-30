@@ -5,20 +5,39 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// admitAnswer admits an Approval or a Decline whose issuer is the user or a
-// member.
+// admitAnswer admits an Approval or a Decline once the set holds the entry its
+// RequestID names and its issuer is the user or a member.
 //
+// why the request first: who may see an answer depends on its request, so a
+// reader can decide on the answer as soon as it enters.
 // note: whether the issuer may answer the request is Authorize with the
 // answer action at read, so the answer of any member enters.
 func admitAnswer(set View, swarmUser *astral.Identity, obj astral.Object) Verdict {
 	s, _ := answerSigning(obj)
-	switch {
-	case s.Signer.IsZero():
+	requestID := answeredRequest(obj)
+	if s.Signer.IsZero() || requestID == nil {
 		return Reject
-	case s.Signer.IsEqual(swarmUser):
-		return Accept
 	}
-	return anchoredIf(IsMember(set, swarmUser, s.Signer))
+	if _, ok := set.Get(requestID); !ok {
+		return NotYet
+	}
+	return anchoredIf(s.Signer.IsEqual(swarmUser) || IsMember(set, swarmUser, s.Signer))
+}
+
+// answeredRequest returns the RequestID of an Approval or a Decline, and nil
+// when obj is neither or names no request.
+func answeredRequest(obj astral.Object) *astral.ObjectID {
+	switch e := obj.(type) {
+	case *user.SignedApproval:
+		if !e.IsNil() {
+			return e.RequestID
+		}
+	case *user.SignedDecline:
+		if !e.IsNil() {
+			return e.RequestID
+		}
+	}
+	return nil
 }
 
 // admitProposal admits a proposal, the answer that puts a contract up for its

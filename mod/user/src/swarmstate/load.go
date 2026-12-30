@@ -6,18 +6,10 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// loadPasses is the number of admission passes over the files Load and Rescan
-// read.
-//
-// why: an entry rests on at most two levels of anchors (a membership, then a
-// proposal under a signature), so three passes admit every entry whose
-// anchors are on disk, in any listing order.
-const loadPasses = 3
-
 // Load indexes the entries in Files without firing hooks, then closes loaded,
 // which Scan waits on. A file is skipped when it cannot be read, fails the
 // checks of Add, is not named by its entry's kind and ID (Name), or is not
-// accepted by Admit within three passes.
+// accepted by Admit once every other file is indexed.
 // Load fails only when the listing fails or ctx ends; loaded stays open then.
 func (s *Store) Load(ctx *astral.Context) error {
 	r, err := s.reindex(ctx)
@@ -156,16 +148,23 @@ func (s *Store) readFile(ctx *astral.Context, name string) (*entry, error) {
 }
 
 // admitPasses indexes the pending entries Admit accepts and returns them in
-// the order indexed. A NotYet entry is tried again in the next pass.
+// the order indexed. A NotYet entry is tried again in the next pass, until a
+// pass indexes none.
+//
+// why no fixed number of passes: an entry can rest on a chain of others, such
+// as an answer on an app's request, its hosting contract and two memberships,
+// and the files are listed in any order.
 func (s *Store) admitPasses(pending []entry) []entry {
 	var added []entry
-	for pass := 0; pass < loadPasses && len(pending) > 0; pass++ {
+	for progress := true; progress; {
+		progress = false
 		var notYet []entry
 		for _, e := range pending {
 			switch s.admit(s, e.obj) {
 			case Accept:
 				s.index(e.id, e.obj)
 				added = append(added, e)
+				progress = true
 			case NotYet:
 				notYet = append(notYet, e)
 			}

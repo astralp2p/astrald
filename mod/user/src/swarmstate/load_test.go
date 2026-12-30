@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -182,45 +183,43 @@ func restsOn(t *testing.T, anchors map[astral.ObjectID]*astral.ObjectID) Admit {
 	}
 }
 
-func TestLoadResolvesAnchorAfterEntryInThreePasses(t *testing.T) {
+// TestLoadAdmitsALongChainInAnyOrder: Load admits a chain of entries that rest
+// on each other when each is listed before the entry it rests on, and leaves
+// out an entry whose anchor is in no file.
+func TestLoadAdmitsALongChainInAnyOrder(t *testing.T) {
+	const length = 6
 	files := newMemFiles()
 	var chain []*astral.ObjectID
 	anchors := map[astral.ObjectID]*astral.ObjectID{}
-	for i := range 4 {
+	for i := range length {
 		id := putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
 		if i > 0 {
 			anchors[*id] = chain[i-1]
 		}
 		chain = append(chain, id)
 	}
-	a, b, c, d := chain[0], chain[1], chain[2], chain[3]
-	name := func(id *astral.ObjectID) string {
-		return Name(*id, &auth.SignedContract{})
-	}
+	orphan := putEntry(t, files, signedContract(t, newKey(), newKey(), 1))
+	anchors[*orphan] = mustID(t, signedContract(t, newKey(), newKey(), 1))
 
 	// why: each entry is listed before the entry it rests on, so every pass
 	// admits one level.
-	listed := &orderedFiles{memFiles: files, names: []string{name(c), name(b), name(a)}}
-	s, _ := loadStore(t, listed, restsOn(t, anchors))
+	names := []string{Name(*orphan, &auth.SignedContract{})}
+	for _, id := range slices.Backward(chain) {
+		names = append(names, Name(*id, &auth.SignedContract{}))
+	}
+	s, _ := loadStore(t, &orderedFiles{memFiles: files, names: names}, restsOn(t, anchors))
 
 	ids := idsOf(s)
-	if len(ids) != 3 || *ids[0] != *a || *ids[1] != *b || *ids[2] != *c {
-		t.Errorf("ids = %v, want %v", ids, chain[:3])
+	if len(ids) != length {
+		t.Fatalf("head %v, want %v", len(ids), length)
 	}
-
-	// note: a fourth level needs a fourth pass, so Load leaves it out and the
-	// next Rescan admits it.
-	listed.names = []string{name(d), name(c), name(b), name(a)}
-	s, hooks := loadStore(t, listed, restsOn(t, anchors))
-	if s.Head() != 3 || s.Has(d) {
-		t.Errorf("head %v, has fourth level %v; want 3, false", s.Head(), s.Has(d))
+	for i, id := range ids {
+		if *id != *chain[i] {
+			t.Errorf("entry %v = %v, want %v", i, id, chain[i])
+		}
 	}
-	if err := s.Rescan(astral.NewContext(nil)); err != nil {
-		t.Fatal(err)
-	}
-	if s.Head() != 4 || !s.Has(d) || hooks.count() != 1 {
-		t.Errorf("after Rescan: head %v, has fourth level %v, hooks %v; want 4, true, 1",
-			s.Head(), s.Has(d), hooks.count())
+	if s.Has(orphan) {
+		t.Error("the entry without its anchor is in the set")
 	}
 }
 

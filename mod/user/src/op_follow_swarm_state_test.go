@@ -229,11 +229,10 @@ func TestFollowStreamsOnlyTheEntriesAnAppMaySee(t *testing.T) {
 	}
 }
 
-// TestFollowStreamsAnEarlyAnswerAfterItsRequest: an answer that enters before
-// the request it names, which the app may see only once the request is in,
-// follows the request's ID when the request enters. The early answer to a
-// request the app may not see stays unsent.
-func TestFollowStreamsAnEarlyAnswerAfterItsRequest(t *testing.T) {
+// TestFollowStreamsAnAnswerAfterItsRequest: an answer that comes before the
+// request it names is not admitted yet. Once both are in, the app gets the
+// request's ID, then the answer's, and nothing of a request it may not see.
+func TestFollowStreamsAnAnswerAfterItsRequest(t *testing.T) {
 	f := newFollowFixture(t)
 	host, app, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	add := func(e astral.Object) *astral.ObjectID {
@@ -249,20 +248,27 @@ func TestFollowStreamsAnEarlyAnswerAfterItsRequest(t *testing.T) {
 	add(nodeContract(f.userID, member))
 	request, other := contractRequest(member, app), contractRequest(member, member)
 	requestID, otherID := mustID(t, request), mustID(t, other)
-	answer := add(&user.SignedApproval{Approval: user.NewApproval(f.userID, requestID), IssuerSig: validSig()})
-	otherAnswer := add(&user.SignedDecline{Decline: user.NewDecline(f.userID, otherID), IssuerSig: validSig()})
+	answer := &user.SignedApproval{Approval: user.NewApproval(f.userID, requestID), IssuerSig: validSig()}
+	otherAnswer := &user.SignedDecline{Decline: user.NewDecline(f.userID, otherID), IssuerSig: validSig()}
+	answerID, otherAnswerID := mustID(t, answer), mustID(t, otherAnswer)
 	f.mod.Auth = &seeEntriesAuth{
-		see:   map[astral.ObjectID]bool{*requestID: true, *answer: true},
-		needs: map[astral.ObjectID]*astral.ObjectID{*answer: requestID, *otherAnswer: otherID},
+		see:   map[astral.ObjectID]bool{*requestID: true, *answerID: true},
+		needs: map[astral.ObjectID]*astral.ObjectID{*answerID: requestID, *otherAnswerID: otherID},
 		set:   f.mod.swarmState,
 	}
 
 	rig := startFollowQuery(t, f.mod, app, "user.follow_swarm_state?follow=true")
 	rig.nextEOS(t)
 
-	add(other)
-	add(request)
-	for _, want := range []*astral.ObjectID{requestID, answer} {
+	for _, e := range []astral.Object{answer, otherAnswer} {
+		if _, err := f.mod.swarmState.Add(f.mod.ctx, e); !errors.Is(err, swarmstate.ErrNotYet) {
+			t.Fatalf("Add of %v before its request: %v; want %v", e.ObjectType(), err, swarmstate.ErrNotYet)
+		}
+	}
+	for _, e := range []astral.Object{other, otherAnswer, request, answer} {
+		add(e)
+	}
+	for _, want := range []*astral.ObjectID{requestID, answerID} {
 		if got := rig.nextID(t); !got.IsEqual(want) {
 			t.Fatalf("ID = %v; want %v", got, want)
 		}

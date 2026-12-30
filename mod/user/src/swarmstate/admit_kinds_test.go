@@ -123,20 +123,26 @@ func requestWithNilClause(t *testing.T, filer key) *user.SignedContractRequest {
 	return &user.SignedContractRequest{ContractRequest: r, FiledBySig: sign(t, filer, r)}
 }
 
-// answerCases cover Approval and Decline, which rest on the user or a member,
-// and ContractProposal, which rests on a member.
+// answerCases cover Approval and Decline, which rest on the request they name
+// and on the user or a member, and ContractProposal, which rests on a member.
 func answerCases(t *testing.T, u, m key) []anchorCase {
 	x := newKey()
 	inSet := []astral.Object{membership(t, u, m)}
-	requestID := mustID(t, contractRequest(t, m))
+	request := contractRequest(t, m)
+	requestID := mustID(t, request)
+	withRequest := []astral.Object{membership(t, u, m), request}
 	nilClause := &auth.Contract{Issuer: m.id, Subject: x.id, Clauses: []*auth.Clause{nil}}
 	return []anchorCase{
-		{"ApprovalByUser", nil, approval(t, u, requestID), Accept},
-		{"ApprovalByMember", inSet, approval(t, m, requestID), Accept},
-		{"ApprovalByNonMemberNotYet", inSet, approval(t, x, requestID), NotYet},
-		{"DeclineByUser", nil, decline(t, u, requestID), Accept},
-		{"DeclineByMember", inSet, decline(t, m, requestID), Accept},
-		{"DeclineByNonMemberNotYet", inSet, decline(t, x, requestID), NotYet},
+		{"ApprovalByUser", withRequest, approval(t, u, requestID), Accept},
+		{"ApprovalByMember", withRequest, approval(t, m, requestID), Accept},
+		{"ApprovalByNonMemberNotYet", withRequest, approval(t, x, requestID), NotYet},
+		{"ApprovalBeforeRequestNotYet", inSet, approval(t, u, requestID), NotYet},
+		{"ApprovalWithoutRequestIDRejected", withRequest, approval(t, u, nil), Reject},
+		{"DeclineByUser", withRequest, decline(t, u, requestID), Accept},
+		{"DeclineByMember", withRequest, decline(t, m, requestID), Accept},
+		{"DeclineByNonMemberNotYet", withRequest, decline(t, x, requestID), NotYet},
+		{"DeclineBeforeRequestNotYet", inSet, decline(t, m, requestID), NotYet},
+		{"DeclineWithoutRequestIDRejected", withRequest, decline(t, m, nil), Reject},
 		{"ApprovalWithoutBodyRejected", inSet, &user.SignedApproval{}, Reject},
 		{"ProposalByMember", inSet, proposal(t, m, proposedContract(m, x)), Accept},
 		{"ProposalByNonMemberNotYet", inSet, proposal(t, x, proposedContract(m, x)), NotYet},
@@ -268,7 +274,8 @@ func TestApprovalFromNonMemberDropped(t *testing.T) {
 // key, a JoinRequest's joiner included, fails the store's checks.
 func TestEntrySignedByAnotherKeyRejected(t *testing.T) {
 	u, m, x := newKey(), newKey(), newKey()
-	requestID := mustID(t, contractRequest(t, m))
+	answered := contractRequest(t, m)
+	requestID := mustID(t, answered)
 	entries := []astral.Object{
 		contractRequest(t, m), expelRequest(t, m, x.id), moduleRequest(t, m), joinRequest(t, m, x.id),
 		approval(t, m, requestID), decline(t, m, requestID), proposal(t, m, proposedContract(m, x)),
@@ -276,6 +283,9 @@ func TestEntrySignedByAnotherKeyRejected(t *testing.T) {
 
 	for _, obj := range entries {
 		s := anchoredStore(t, u, m)
+		if _, err := s.Add(astral.NewContext(nil), answered); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := s.Add(astral.NewContext(nil), signedBy(t, obj, x)); !errors.Is(err, ErrRejected) {
 			t.Errorf("%v signed by another key: %v, want ErrRejected", obj.ObjectType(), err)
 		}
@@ -348,6 +358,7 @@ func swarmEntries(t *testing.T, u key) ([]astral.Object, []string) {
 	}
 	never := []astral.Object{
 		contractRequest(t, x), approval(t, x, requestID), partySig(t, newKey(), p),
+		approval(t, u, mustID(t, contractRequest(t, m))),
 		&user.ContractSignature{ProposalID: mustID(t, p), Signer: m.id, Sig: sign(t, x, p.Contract)},
 	}
 
