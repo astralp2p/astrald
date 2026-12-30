@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/auth"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -40,18 +41,19 @@ func askNode(t *testing.T, mod *Module, action auth.Authorizable) string {
 	return obj.ObjectType()
 }
 
-// The node's vfs.authorize passes a read of the node's VFS to the user module, with the ObjectID of the file at the
-// path, or nil for a folder; it refuses a write, another VFS, an invalid path and a node without the user module.
+// The node's vfs.authorize passes a read of the node's VFS that holds SwarmState to the user module, with the ObjectID of the file at the
+// path, or nil for a folder; it refuses a write, any other VFS, an invalid path and a node without the user
+// module.
 func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	mod := testModule(t)
-	vol := createVFS(t, mod, mod.identity)
+	vol := createNamedVFS(t, mod, mod.identity, userapi.SwarmStateVFS)
 	kind := addFolder(t, mod, vol, vol.RootID, "kind")
 	file := addFile(t, mod, vol, kind.ID, "entry", "content")
 	u := &swarmReadUser{allow: true}
 	mod.User = u
 	reader := auth.NewCheck(astral.GenerateIdentity())
 	read := func(vfsID *astral.Identity, path string) string {
-		return askNode(t, mod, &vfsapi.ReadAction{Check: reader, VFSID: vfsID, Name: defaultName, Path: astral.String16(path)})
+		return askNode(t, mod, &vfsapi.ReadAction{Check: reader, VFSID: vfsID, Name: userapi.SwarmStateVFS, Path: astral.String16(path)})
 	}
 	ack, refused := (&astral.Ack{}).ObjectType(), "error_message"
 
@@ -63,15 +65,16 @@ func TestNodeEvaluatorAsksTheUserModule(t *testing.T) {
 	}
 
 	u.asked = 0
-	write := &vfsapi.WriteAction{Check: reader, VFSID: mod.identity, Name: defaultName, Path: "/kind/entry"}
+	write := &vfsapi.WriteAction{Check: reader, VFSID: mod.identity, Name: userapi.SwarmStateVFS, Path: "/kind/entry"}
 	if askNode(t, mod, write) != refused || read(astral.GenerateIdentity(), "/kind/entry") != refused ||
 		read(mod.identity, "kind") != refused || u.asked != 0 {
 		t.Fatalf("a write, another VFS or an invalid path reached the user module %d times", u.asked)
 	}
 
 	// a read of another VFS of the node, by name, never reaches the user module
+	createVFS(t, mod, mod.identity)
 	createNamedVFS(t, mod, mod.identity, "other")
-	for _, name := range []astral.String8{"other", ""} {
+	for _, name := range []astral.String8{defaultName, "other", ""} {
 		other := &vfsapi.ReadAction{Check: reader, VFSID: mod.identity, Name: name, Path: "/kind/entry"}
 		if askNode(t, mod, other) != refused || u.asked != 0 {
 			t.Fatalf("a read of the node's VFS %q reached the user module %d times", name, u.asked)

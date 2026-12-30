@@ -37,12 +37,14 @@ def raising(exc) -> TextClient:
 
 
 class TestQuery(unittest.IsolatedAsyncioTestCase):
-    async def test_the_vfs_and_the_path_go_in_the_query_and_a_missing_one_is_left_out(self):
+    async def test_the_vfs_its_name_and_the_path_go_in_the_query_and_a_missing_one_is_left_out(self):
         c = answering([envelope("eos", None)])
-        await vfsops.ls(c, VFS, "/swarmstate/a b")
+        await vfsops.ls(c, VFS, "/notes/a b")
+        await vfsops.ls(c, VFS, "/a", name="swarmstate")
         await vfsops.ls(c, None, None)
         self.assertEqual(c.calls, [
-            f"vfs.ls?vfs={VFS}&path=%2Fswarmstate%2Fa+b&out=json", "vfs.ls?out=json"])
+            f"vfs.ls?vfs={VFS}&path=%2Fnotes%2Fa+b&out=json",
+            f"vfs.ls?vfs={VFS}&name=swarmstate&path=%2Fa&out=json", "vfs.ls?out=json"])
 
     async def test_keywords_reach_the_stream(self):
         c = answering([envelope("eos", None)])

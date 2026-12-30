@@ -25,7 +25,7 @@ func ReadSet(ctx *astral.Context, c *astrald.Client) (map[string]astral.Object, 
 		return nil, err
 	}
 
-	files := vfsclient.New(nil, c)
+	files := vfsclient.New(nil, c).WithName(user.SwarmStateVFS)
 	set := make(map[string]astral.Object, len(refs))
 	for _, ref := range refs {
 		data, err := files.Read(ctx, c.HostID(), ref.Path(), 0, 0)

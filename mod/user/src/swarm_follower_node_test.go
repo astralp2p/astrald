@@ -207,7 +207,7 @@ func TestFollowEndsWhenItMayMissAnEntry(t *testing.T) {
 	f := followFiles(t, ctx, b, a, lacking)
 	f.snapshot()
 	ch, err := core.NewClientAs(a.Node, a.Identity()).QueryChannel(ctx, vfs.MethodMkdir,
-		query.Args{"path": user.SwarmStateDir + "/" + lacking})
+		query.Args{"name": user.SwarmStateVFS, "path": "/" + lacking})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,58 +216,27 @@ func TestFollowEndsWhenItMayMissAnEntry(t *testing.T) {
 
 	f = followFiles(t, ctx, b, a)
 	f.snapshot()
-	removeOutside(t, a, user.SwarmStateDir+"/"+(&user.SignedContractRequest{}).ObjectType())
-	f.requireLost()
-
-	nodetest.WaitFor(t, "a has every folder again", func() bool {
-		_, err := swarmFilesOf(t, a).List(ctx)
-		return err == nil && followOpens(ctx, b, a)
-	})
-	f = followFiles(t, ctx, b, a)
-	f.snapshot()
-	removeOutside(t, a, user.SwarmStateDir)
+	removeOutside(t, a, "/"+(&user.SignedContractRequest{}).ObjectType())
 	f.requireLost()
 }
 
-// TestFollowEndsAfterAnOverflow: the removal of /swarmstate raises more events
+// TestFollowEndsAfterAnOverflow: the removal of a kind folder raises more events
 // than the queue of the follow holds, so an overflow takes the place of the
-// removals of the watched folders.
+// removal of the folder.
 func TestFollowEndsAfterAnOverflow(t *testing.T) {
 	a, b := joinedPair(t, nodetest.Config{"user": "", "apphost": "", "vfs": "watch_queue_limit: 16\n"})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
+	folder := addRequests(t, ctx, a, 17)
 
 	f := followFiles(t, ctx, b, a)
 	f.snapshot()
-	removeOutside(t, a, user.SwarmStateDir)
+	removeOutside(t, a, folder)
 	f.requireLost()
 }
 
-// followOpens reports whether a follow of to by from reaches the end of its
-// snapshot.
-func followOpens(ctx *astral.Context, from, to *nodetest.Node) bool {
-	ctx, cancel := ctx.WithCancel()
-	defer cancel()
-	refs, end := make(chan *user.SwarmStateRef), make(chan struct{})
-	mod := from.Modules().Find("user").(*usersrc.Module)
-	go func() {
-		defer close(end)
-		mod.FollowSwarmStateForTest(ctx, to.Identity(), refs)
-	}()
-	for {
-		select {
-		case ref := <-refs:
-			if ref == nil {
-				return true
-			}
-		case <-end:
-			return false
-		}
-	}
-}
-
 // TestMemberSyncsAgainAfterPeerLostItsFolders: a member that follows a peer
-// gets the entries added after the removal of /swarmstate on the peer.
+// gets the entries added after the removal of every kind folder on the peer.
 func TestMemberSyncsAgainAfterPeerLostItsFolders(t *testing.T) {
 	a, b := joinedPair(t, nodetest.Config{"user": "", "apphost": ""})
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -275,7 +244,7 @@ func TestMemberSyncsAgainAfterPeerLostItsFolders(t *testing.T) {
 	id := addEntry(t, ctx, swarmStoreOf(t, a), requestOfNode(t, ctx, a))
 	requireSoon(t, "the member holds the entry", func() bool { return swarmStoreOf(t, b).Has(id) })
 
-	removeOutside(t, a, user.SwarmStateDir)
+	removeFolders(t, a)
 	entry := requestOfNode(t, ctx, a)
 	id = addEntry(t, ctx, swarmStoreOf(t, a), entry)
 	requireSoon(t, "the member holds the entry added after the removal", func() bool { return swarmStoreOf(t, b).Has(id) })

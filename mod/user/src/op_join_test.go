@@ -786,6 +786,7 @@ func TestJoinCrashBetweenClaimAndAddRecovered(t *testing.T) {
 	// note: the start that follows loads the store, then passes the stored
 	// active contract to onActiveContractChanged.
 	f.mod.swarmState = f.mod.newSwarmState(f.files)
+	f.mod.prepareSwarmFiles = func(*astral.Context) error { return nil }
 	f.mod.loadSwarmState()
 	f.mod.onActiveContractChanged(f.mod.ActiveContract())
 

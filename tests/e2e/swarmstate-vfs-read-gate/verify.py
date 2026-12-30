@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oracle: a Member reads node1's /swarmstate through the VFS ops, a linked
+"""Oracle: a Member reads node1's VFS `swarmstate` through the VFS ops, a linked
 stranger and a hosted app do not, and an entry path whose file holds another ID
 is refused to all three.
 
@@ -23,19 +23,19 @@ import asyncio
 import astral
 from astral.errors import AstralError
 
-from lib import vfsops
+from lib import swarmstate, vfsops
 from lib.sessionio import load
 
 DEADLINE = 15
 
 PROBES = ("ls_swarmstate", "ls_kind", "read_entry", "stat_entry",
-          "read_misnamed", "stat_misnamed", "ls_root")
+          "read_misnamed", "stat_misnamed", "ls_default")
 # The contract under test (mod/user/src/swarm_state_read.go): SeeSwarm for the
-# whole swarm answers a listing of /swarmstate and of a kind folder, and SeeSwarm
+# whole swarm answers a listing of the root and of a kind folder, and SeeSwarm
 # for the entry answers a path whose file holds the ID it names. The User and
-# node1 read any file of the VFS and need no question.
+# node1 read any file of node1's VFSes and need no question.
 # why the member gets four: a member holds SeeSwarm, the misnamed file fails the
-# ID match, and the root of node1's VFS is no SwarmState path.
+# ID match, and node1's VFS `default` holds no SwarmState.
 # why the app and the stranger get none: neither holds SeeSwarm for the whole
 # swarm, the app sees only the entries that concern it and the entry read here
 # is node2's membership, and a node that is no member sees none.
@@ -84,7 +84,7 @@ def check_matrix(matrix: dict, entry: str, kind: str, misnamed: str) -> None:
                 assert r["id"] == entry and not r["folder"], f"{asker} {probe}: {r}"
         if row["ls_swarmstate"]["outcome"] == "allowed":
             assert kind in row["ls_swarmstate"]["names"], (
-                f"{asker}: /swarmstate lists {row['ls_swarmstate']['names']}, not {kind}")
+                f"{asker}: the root lists {row['ls_swarmstate']['names']}, not {kind}")
         if row["ls_kind"]["outcome"] == "allowed":
             names = row["ls_kind"]["names"]
             assert entry in names and misnamed in names, (
@@ -101,13 +101,13 @@ def check_matrix(matrix: dict, entry: str, kind: str, misnamed: str) -> None:
 async def own_probes(nodes: dict, facts: dict) -> None:
     n1, n2, s = nodes["node1"], nodes["node2"], nodes["gatestranger"]
     me, entry, kind = n1["identity"], facts["entry_id"], facts["kind"]
-    path = f"/swarmstate/{kind}/{entry}"
+    path = f"/{kind}/{entry}"
 
     async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as u:
-        got = await vfsops.read(u, me, path)
+        got = await vfsops.read(u, me, path, name=swarmstate.VFS)
         assert got["outcome"] == "allowed" and got["id"] == entry, (
             f"node1's copy of the entry no longer hashes to {entry}: {got}")
-        listed = await vfsops.ls(u, me, f"/swarmstate/{kind}")
+        listed = await vfsops.ls(u, me, f"/{kind}", name=swarmstate.VFS)
         assert listed["outcome"] == "allowed", listed
         assert facts["misnamed_id"] not in listed["names"], (
             f"the misnamed file is still in {kind}")
@@ -115,18 +115,18 @@ async def own_probes(nodes: dict, facts: dict) -> None:
         assert s["identity"] not in roster, "the stranger is in node1's roster"
 
     async with await astral.connect(n2["endpoint"], token=n2["token"]) as c:
-        got = await vfsops.read(c, me, path, target=me)
+        got = await vfsops.read(c, me, path, name=swarmstate.VFS, target=me)
         assert got["outcome"] == "allowed" and got["id"] == entry, (
             f"the Member's read of the entry: {got}")
 
     async with await astral.connect(s["endpoint"], token=s["token"]) as c:
         who = await asyncio.wait_for(c.apphost.whoami(target=me), DEADLINE)
         assert str(who) == s["identity"], f"node1 sees the stranger as {who}"
-        got = await vfsops.read(c, me, path, target=me)
+        got = await vfsops.read(c, me, path, name=swarmstate.VFS, target=me)
         assert got["outcome"] != "allowed", f"node1 served the entry to the stranger: {got}"
-        listed = await vfsops.ls(c, me, "/swarmstate", target=me)
+        listed = await vfsops.ls(c, me, "/", name=swarmstate.VFS, target=me)
         assert listed["outcome"] in ("refused", "rejected"), (
-            f"the stranger's listing of /swarmstate: {listed}")
+            f"the stranger's listing of the swarm state: {listed}")
         info = await c.user.info()
     owner = str(info.contract.contract.issuer) if info.contract else None
     # why: the stranger's own User must be another User, or it probed as a

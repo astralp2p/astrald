@@ -23,7 +23,7 @@ root, and refuses it to `jp-leaf` through a link from a plain root.
     host with ReadObject at delegation 1, and its signature on it. The trusted
     root answers node2's request, the plain root `jp-leaf`'s;
   - the driver plants those entries, with `vfs.write` and node2's token, into
-    node2's `/swarmstate` folder (`tests/e2e/internal/swarmplant`). The runner
+    node2's VFS `swarmstate` (`tests/e2e/internal/swarmplant`). The runner
     restarts node2, so its set admits the files at once.
 - **oracle** `verify.py` with the same program — within 2 minutes node1's set
   holds both memberships with exactly their roles, and one link from each root

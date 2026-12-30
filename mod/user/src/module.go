@@ -43,6 +43,9 @@ type Module struct {
 	// watchSwarmFiles is the Watch of the files of swarmState; see
 	// watchSwarmState.
 	watchSwarmFiles func(ctx *astral.Context, changed func()) error
+	// prepareSwarmFiles readies the files of swarmState before each load; see
+	// carryOverSwarmFiles.
+	prepareSwarmFiles func(ctx *astral.Context) error
 	// reactors runs the reactors attached with AddSwarmReactor over swarmState.
 	reactors *swarmReactors
 
@@ -102,8 +105,6 @@ type Module struct {
 
 func (mod *Module) Run(ctx *astral.Context) error {
 	mod.ctx = ctx.IncludeZone(astral.ZoneNetwork)
-	// note: SwarmState lives in the node's own VFS, which the vfs module creates in its Load, before any module
-	// runs.
 	<-mod.Scheduler.Ready()
 
 	// why before Follow: the first value of Follow adds the active contract to

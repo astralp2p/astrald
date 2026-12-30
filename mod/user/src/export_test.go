@@ -10,9 +10,15 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// SwarmFilesForTest returns the files of the SwarmState of the node, in its own VFS.
+// SwarmFilesForTest returns the files of the SwarmState of the node.
 func (mod *Module) SwarmFilesForTest() swarmstate.Files {
-	return swarmFiles{node: mod.node, repos: mod.Objects, kinds: mod.kinds.swarm.Names()}
+	return mod.newSwarmFiles()
+}
+
+// OldSwarmFilesForTest returns the files of the folder of the default VFS that
+// held SwarmState before it had a VFS of its own.
+func (mod *Module) OldSwarmFilesForTest() swarmstate.Files {
+	return mod.oldSwarmFiles()
 }
 
 // WatchSwarmFilesForTest opens a second watch on the files of the SwarmState of

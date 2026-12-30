@@ -18,6 +18,8 @@ from urllib.parse import urlencode
 
 from lib import jsonops
 
+# the VFS of a node that holds its SwarmState, one file `/<kind>/<entry ID>` each
+VFS = "swarmstate"
 EXPULSION = "mod.user.signed_expulsion"
 EXPEL_REQUEST = "mod.user.signed_expel_request"
 REQUESTS = "user.swarm_requests?out=json"

@@ -20,7 +20,7 @@ import (
 const (
 	// followKindMask is the mask of the watch on each kind folder of a peer.
 	followKindMask = vfs.InCloseWrite | vfs.InMovedTo | swarmFolderGone | vfs.InOnlyDir
-	// followRootMask is the mask of the watch on the folder of the set.
+	// followRootMask is the mask of the watch on the root of the VFS.
 	followRootMask = vfs.InCreate | vfs.InMovedTo | swarmFolderGone | vfs.InOnlyDir
 )
 
@@ -32,8 +32,8 @@ const maxFollowFiles = 1 << 17
 var errTooManyFiles = errors.New("too many files listed")
 
 // swarmFollower follows the SwarmState files of a peer as this node: vfs.watch
-// on the folder of the set and on each kind folder, and vfs.ls of the kind
-// folders. It serves one Follow.
+// on the root of the peer's VFS user.SwarmStateVFS and on each kind folder, and
+// vfs.ls of the kind folders. It serves one Follow.
 //
 // why the watch first: an entry added while the folders are listed is in the
 // listing or in an event, or in both.
@@ -81,9 +81,9 @@ func (f *swarmFollower) Follow(ctx *astral.Context) (<-chan *user.SwarmStateRef,
 func (f *swarmFollower) run(ctx *astral.Context, out chan<- *user.SwarmStateRef) (err error) {
 	ctx = ctx.WithIdentity(f.mod.node.Identity())
 
-	// why the path: a member may read /swarmstate and not the whole VFS.
-	args := query.Args{"vfs": f.peer.String(), "path": user.SwarmStateDir}
-	f.ch, err = f.client.QueryChannel(ctx, vfs.MethodWatch, args)
+	// why the path: the peer allows a member each path of the set by name, and
+	// an opening without a path asks for the whole VFS.
+	f.ch, err = f.client.QueryChannel(ctx, vfs.MethodWatch, f.args("/"))
 	if err != nil {
 		return err
 	}
@@ -105,8 +105,13 @@ func (f *swarmFollower) run(ctx *astral.Context, out chan<- *user.SwarmStateRef)
 	return f.forward(ctx, out)
 }
 
-// watch adds a watch on the folder of the set and on each kind folder. A kind
-// folder the peer lacks gets none; an event of the root reports it later.
+// args returns the arguments that name path in the VFS of the peer's set.
+func (f *swarmFollower) args(path string) query.Args {
+	return query.Args{"vfs": f.peer.String(), "name": user.SwarmStateVFS, "path": path}
+}
+
+// watch adds a watch on the root and on each kind folder. A kind folder the peer
+// lacks gets none; an event of the root reports it later.
 func (f *swarmFollower) watch(ctx *astral.Context) error {
 	err := f.ch.Switch(channel.ExpectAck, channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
 	if err != nil {
@@ -116,9 +121,9 @@ func (f *swarmFollower) watch(ctx *astral.Context) error {
 	// note: the peer answers in order, so the root comes first.
 	asked := append([]string{""}, f.kinds...)
 	for _, kind := range asked {
-		req := &vfs.AddWatch{Path: user.SwarmStateDir, Mask: followRootMask}
-		if kind != "" {
-			req = &vfs.AddWatch{Path: astral.String16(user.SwarmStateDir + "/" + kind), Mask: followKindMask}
+		req := &vfs.AddWatch{Path: astral.String16("/" + kind), Mask: followKindMask}
+		if kind == "" {
+			req.Mask = followRootMask
 		}
 		if err := f.ch.Send(req); err != nil {
 			return err
@@ -152,10 +157,15 @@ func (f *swarmFollower) watch(ctx *astral.Context) error {
 	)
 }
 
-// entryFile is the ref of an entry file and the time the peer wrote the file.
+// entryFile is the ref of an entry file and the time the file was written.
 type entryFile struct {
 	ref     *user.SwarmStateRef
 	written astral.Time
+}
+
+// compareWritten orders entry files by the time they were written.
+func compareWritten(a, b entryFile) int {
+	return a.written.Time().Compare(b.written.Time())
 }
 
 // list returns a ref for each entry file in the watched kind folders, the oldest
@@ -196,7 +206,7 @@ func (f *swarmFollower) list(ctx *astral.Context) ([]*user.SwarmStateRef, error)
 		return nil, failed
 	}
 
-	slices.SortStableFunc(listed, func(a, b entryFile) int { return a.written.Time().Compare(b.written.Time()) })
+	slices.SortStableFunc(listed, compareWritten)
 	refs := make([]*user.SwarmStateRef, len(listed))
 	for i, e := range listed {
 		refs[i] = e.ref
@@ -207,8 +217,7 @@ func (f *swarmFollower) list(ctx *astral.Context) ([]*user.SwarmStateRef, error)
 // listFolder lists the entry files in the folder of kind. It adds each entry
 // the peer sends to count, and ends once count is above maxFollowFiles.
 func (f *swarmFollower) listFolder(ctx *astral.Context, kind string, count *atomic.Int64) (listed []entryFile, err error) {
-	args := query.Args{"vfs": f.peer.String(), "path": user.SwarmStateDir + "/" + kind}
-	ch, err := f.client.QueryChannel(ctx, vfs.MethodLs, args)
+	ch, err := f.client.QueryChannel(ctx, vfs.MethodLs, f.args("/"+kind))
 	if err != nil {
 		return nil, err
 	}
