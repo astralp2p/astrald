@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Driver: who reads node1's /swarmstate through the VFS ops.
+"""Driver: who reads node1's VFS `swarmstate` through the VFS ops.
 
-The driver acts and judges nothing. node1's own VFS holds its SwarmState as
-files, `/swarmstate/<kind>/<entry ID>`. The driver sends the same seven reads of
-that folder to node1 as five askers and records how each came back:
+The driver acts and judges nothing. node1's VFS `swarmstate` holds its
+SwarmState as files, `/<kind>/<entry ID>`. The driver sends the same seven reads
+to node1 as five askers and records how each came back:
 
 - the User and node1 itself, whose reads the VFS allows without asking
   anyone (the controls);
@@ -11,10 +11,10 @@ that folder to node1 as five askers and records how each came back:
 - a linked stranger, a node claimed by another User, over its link to node1;
 - an app that node1 hosts, which holds no SeeSwarm for the whole swarm.
 
-The seven reads are: a listing of `/swarmstate`, a listing of the kind folder,
-a read and a stat of the file of node2's membership contract, a read and a stat
-of a file that holds that same content under a name that is not its ID, and a
-listing of the root of node1's VFS, which is no SwarmState path.
+The seven reads are: a listing of the root of that VFS, a listing of the kind
+folder, a read and a stat of the file of node2's membership contract, a read and
+a stat of a file that holds that same content under a name that is not its ID,
+and a listing of the root of node1's VFS `default`, which holds no SwarmState.
 
 why the misnamed file: the gate lets an entry path through only when the file's
 content has the ID the path names (mod/user/src/swarm_state_read.go). No op adds
@@ -37,7 +37,6 @@ from lib import swarmstate, vfsops
 from lib.sessionio import load, write_facts
 
 KIND = "mod.auth.signed_contract"
-DIR = "/swarmstate"
 # the content of a real entry is written under a name that is not its ID
 MISNAMED = object_id_of_bytes(b"swarmstate-vfs-read-gate: a name that is no file's ID")
 
@@ -69,16 +68,17 @@ async def membership_of(u, subject: str, issuer: str) -> str:
 
 
 async def probes(c, n1: str, entry: str, **kw) -> dict:
-    """The seven reads of node1's VFS by the caller `c` holds."""
-    real, fake = f"{DIR}/{KIND}/{entry}", f"{DIR}/{KIND}/{MISNAMED}"
+    """The seven reads of node1's VFSes by the caller `c` holds."""
+    files = {"name": swarmstate.VFS, **kw}
+    real, fake = f"/{KIND}/{entry}", f"/{KIND}/{MISNAMED}"
     return {
-        "ls_swarmstate": await vfsops.ls(c, n1, DIR, **kw),
-        "ls_kind": await vfsops.ls(c, n1, f"{DIR}/{KIND}", **kw),
-        "read_entry": await vfsops.read(c, n1, real, **kw),
-        "stat_entry": await vfsops.stat(c, n1, real, **kw),
-        "read_misnamed": await vfsops.read(c, n1, fake, **kw),
-        "stat_misnamed": await vfsops.stat(c, n1, fake, **kw),
-        "ls_root": await vfsops.ls(c, n1, "/", **kw),
+        "ls_swarmstate": await vfsops.ls(c, n1, "/", **files),
+        "ls_kind": await vfsops.ls(c, n1, f"/{KIND}", **files),
+        "read_entry": await vfsops.read(c, n1, real, **files),
+        "stat_entry": await vfsops.stat(c, n1, real, **files),
+        "read_misnamed": await vfsops.read(c, n1, fake, **files),
+        "stat_misnamed": await vfsops.stat(c, n1, fake, **files),
+        "ls_default": await vfsops.ls(c, n1, "/", **kw),
     }
 
 
@@ -95,11 +95,11 @@ async def main():
 
         async with await astral.connect(n1["endpoint"], token=facts["user_token"]) as user:
             entry = await membership_of(user, n2["identity"], me)
-            real = await vfsops.read(user, me, f"{DIR}/{KIND}/{entry}")
+            real = await vfsops.read(user, me, f"/{KIND}/{entry}", name=swarmstate.VFS)
             assert real["outcome"] == "allowed" and real["id"] == entry, real
-            content = await vfsops.fetch(user, me, f"{DIR}/{KIND}/{entry}")
+            content = await vfsops.fetch(user, me, f"/{KIND}/{entry}", name=swarmstate.VFS)
 
-        planted = await vfsops.write(node, me, f"{DIR}/{KIND}/{MISNAMED}", content)
+        planted = await vfsops.write(node, me, f"/{KIND}/{MISNAMED}", content, name=swarmstate.VFS)
         assert planted["outcome"] == "allowed", f"the misnamed file was not written: {planted}"
         assert planted["id"] == entry, planted
 
@@ -115,7 +115,7 @@ async def main():
             async with await astral.connect(n1["endpoint"], token=app.token) as c:
                 matrix["app"] = await probes(c, me, entry)
         finally:
-            gone = await vfsops.remove(node, me, f"{DIR}/{KIND}/{MISNAMED}")
+            gone = await vfsops.remove(node, me, f"/{KIND}/{MISNAMED}", name=swarmstate.VFS)
         assert gone["outcome"] == "allowed", f"the misnamed file stays: {gone}"
 
     write_facts({"entry_id": entry, "kind": KIND, "misnamed_id": str(MISNAMED),

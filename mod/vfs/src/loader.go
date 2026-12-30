@@ -50,7 +50,7 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 	}
 
 	// why in Load: every module loads before any module runs (core/modules.go), so the node's VFS exists when
-	// the modules that keep state in it start; mod/user keeps SwarmState there.
+	// the modules that read or keep files in it start.
 	// why a failure stops the load: a node without its own VFS would run its modules against a VFS that is not
 	// there.
 	if err := mod.CreateVFS(mod.identity, vfsapi.DefaultName); err != nil {

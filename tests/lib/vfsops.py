@@ -1,6 +1,9 @@
 """How a test calls the VFS ops of a node and reads whether the node allowed
 them (mod/vfs/src).
 
+`vfs` is the identity that holds the VFS and `name` the VFS's name; a call
+without `name` acts on the VFS named `default`.
+
 Each call returns one outcome dict, never raises on a refusal, so a driver can
 record it and an oracle judge it:
 
@@ -50,8 +53,8 @@ DEADLINE = 15
 NOT_PERMITTED = "not permitted"
 
 
-def _qs(op: str, vfs: str | None, path: str | None, **more) -> str:
-    args = {"vfs": vfs, "path": path, **more}
+def _qs(op: str, vfs: str | None, path: str | None, name: str | None, **more) -> str:
+    args = {"vfs": vfs, "name": name, "path": path, **more}
     args = {k: v for k, v in args.items() if v is not None}
     return op + ("?" + urlencode(args) if args else "")
 
@@ -73,9 +76,9 @@ def _answer(docs: list) -> dict | None:
     return None
 
 
-async def ls(c, vfs: str | None, path: str | None = None, **kw) -> dict:
+async def ls(c, vfs: str | None, path: str | None = None, name: str | None = None, **kw) -> dict:
     """`vfs.ls`: `names` is the entries' names in the order answered."""
-    qs = _qs("vfs.ls", vfs, path, out="json")
+    qs = _qs("vfs.ls", vfs, path, name, out="json")
     try:
         docs = await asyncio.wait_for(jsonops.call(c, qs, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
@@ -87,9 +90,9 @@ async def ls(c, vfs: str | None, path: str | None = None, **kw) -> dict:
                       if d["Type"] == "mod.vfs.entry"]}
 
 
-async def stat(c, vfs: str | None, path: str, **kw) -> dict:
+async def stat(c, vfs: str | None, path: str, name: str | None = None, **kw) -> dict:
     """`vfs.stat`: `id` is the entry's ID, `folder` whether it is a folder."""
-    qs = _qs("vfs.stat", vfs, path, out="json")
+    qs = _qs("vfs.stat", vfs, path, name, out="json")
     try:
         docs = await asyncio.wait_for(jsonops.call(c, qs, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
@@ -100,25 +103,25 @@ async def stat(c, vfs: str | None, path: str, **kw) -> dict:
     return {"outcome": "allowed", "id": entry["ID"], "folder": bool(entry["Flags"] & 1)}
 
 
-async def fetch(c, vfs: str | None, path: str, **kw) -> bytes:
+async def fetch(c, vfs: str | None, path: str, name: str | None = None, **kw) -> bytes:
     """The bytes `vfs.read` answers. A refusal raises `QueryRejected`."""
-    async with c.stream(_qs("vfs.read", vfs, path), raw=True, **kw) as s:
+    async with c.stream(_qs("vfs.read", vfs, path, name), raw=True, **kw) as s:
         return await s.read_bytes()
 
 
-async def read(c, vfs: str | None, path: str, **kw) -> dict:
+async def read(c, vfs: str | None, path: str, name: str | None = None, **kw) -> dict:
     """`vfs.read`: `size` and `id`, the Object ID of the bytes it answered."""
     try:
-        data = await asyncio.wait_for(fetch(c, vfs, path, **kw), DEADLINE)
+        data = await asyncio.wait_for(fetch(c, vfs, path, name, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
         return _failed(e)
     return {"outcome": "allowed", "size": len(data),
             "id": str(object_id_of_bytes(data))}
 
 
-async def write(c, vfs: str | None, path: str, data: bytes, **kw) -> dict:
+async def write(c, vfs: str | None, path: str, data: bytes, name: str | None = None, **kw) -> dict:
     """`vfs.write`: `id` is the Object ID of the file after the commit."""
-    qs = _qs("vfs.write", vfs, path, **{"in": "text", "out": "json"})
+    qs = _qs("vfs.write", vfs, path, name, **{"in": "text", "out": "json"})
     try:
         async def one() -> list:
             async with c.stream(qs, raw=True, **kw) as s:
@@ -140,9 +143,9 @@ async def write(c, vfs: str | None, path: str, data: bytes, **kw) -> dict:
     return {"outcome": "allowed", "id": entries[0]["ID"]}
 
 
-async def remove(c, vfs: str | None, path: str, **kw) -> dict:
+async def remove(c, vfs: str | None, path: str, name: str | None = None, **kw) -> dict:
     """`vfs.remove` of a file."""
-    qs = _qs("vfs.remove", vfs, path, out="json")
+    qs = _qs("vfs.remove", vfs, path, name, out="json")
     try:
         docs = await asyncio.wait_for(jsonops.call(c, qs, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:

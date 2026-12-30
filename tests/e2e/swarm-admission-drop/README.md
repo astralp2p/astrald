@@ -8,16 +8,16 @@ issuer lost its power stays in every set and no node acts on it.
   node3 Privileged) · **restart** `node2` · **destroys** `true` — the scene
   holds an expulsion.
 - **driver** `script.py` with the Go program `driver/` — plants the scene into
-  node2's `/swarmstate` folder with `vfs.write`, as the holder of node2's
+  node2's VFS `swarmstate` with `vfs.write`, as the holder of node2's
   token, and prints the IDs of the entries. No op adds them to the set: the
-  node watches the folder and rescans it about 1 s after a write, and a restart
+  node watches the files and rescans them about 1 s after a write, and a restart
   makes `Load` re-check every file at once.
 - **runner** — restarts node2 between driver and oracle, so its set loads and
   re-checks every file.
 - **oracle** `verify.py` with the same program — within 90 s the three nodes
   hold every kept entry and the contract of the powered approver, and none
   holds the foreign entry or a contract of the expelled approver. node2 lists
-  every planted file in its folder, the foreign one included. After 5 s the
+  every planted file in that VFS, the foreign one included. After 5 s the
   sets are read again.
 
 ## The scene

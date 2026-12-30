@@ -364,8 +364,8 @@ client. `e2e/internal/appchain/README.md` lists the calls.
 
 `e2e/internal/swarmplant` is the Go helper of the SwarmState drivers
 `swarm-answers-diverge` and `swarm-admission-drop`: it signs entries as the
-User or as throwaway keys, writes them into the `/swarmstate` folder of a
-node's VFS and reads what the node's set holds. No op adds an arbitrary entry
+User or as throwaway keys, writes them into the VFS
+`swarmstate` of a node and reads what the node's set holds. No op adds an arbitrary entry
 to a set. A node indexes files written outside `Add` about 1 s after the write
 (`vfs.watch`) and at its start, so a scenario plants entries and restarts the
 node, and `Load` re-checks them at once.

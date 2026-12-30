@@ -4,7 +4,7 @@ one whose window is open.
 
 The Go program in driver/ builds them with the throwaway keys of a member and
 of its app, and the User's key, which node1 holds, and writes each entry into
-node2's /swarmstate folder with vfs.write, as the holder of node2's token. The
+node2's VFS `swarmstate` with vfs.write, as the holder of node2's token. The
 runner restarts node2 after this driver (test.toml `restart`), so its set loads
 and admits the files at once.
 

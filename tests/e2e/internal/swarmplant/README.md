@@ -10,15 +10,15 @@ never loads it. The session view comes from `tests/e2e/internal/provider`.
 | `entries.go` | `Signer`, `Throwaway` keys, and builders of the signed entries: `Request`, `Decline`, `Approve` and its `Batch`, `Countersign`, `Membership`, `Expulsion` |
 | `plan.go` | `Scene`, the entries of `swarm-admission-drop`, `Plant` of a scene into a node, and `Planted.Problems`, which names what a set lacks or holds beyond the expectation |
 | `apprequests.go` | `HostedApp`, the hosting contract of a throwaway host to a throwaway app, `AppRequest`, an app's request filed at any time, and `ExpiryScene`, the entries of `app-request-expired` |
-| `files.go` | `Plant` of one entry into a node's `/swarmstate` folder through `vfs.write`, and `Files` that lists the folder |
+| `files.go` | `Plant` of one entry into a node's VFS `swarmstate` through `vfs.write`, and `Files` that lists the VFS |
 | `read.go` | the entries a node's set holds: `Set`, `Held`, `Each` |
 | `plant_test.go` | the in-process twin of the plant: one node, planted, restarted, and read back |
 
 ## What a plant is
 
 No op adds an arbitrary entry to a set. A node indexes files written outside
-Add about 1 s after the write (`vfs.watch`) and at its start. A scenario writes an entry into the `/swarmstate`
-folder of a node with `vfs.write`, as the holder of the node's token, and
+Add about 1 s after the write (`vfs.watch`) and at its start. A scenario writes an entry into the VFS
+`swarmstate` of a node with `vfs.write`, as the holder of the node's token, and
 restarts the node, so `Load` re-checks the files at once and admits each entry
 or drops it by its anchor.
 
