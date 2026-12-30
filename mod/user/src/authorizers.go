@@ -68,7 +68,7 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*vfs.ManageAction](mod.isUser),
 		authmod.Func[*vfs.ReadAction](mod.isUser),
 		authmod.ByRole[*user.SwarmTrustedMemberRole, *vfs.ReadAction](),
-		// why Delegable: only the user lends a write of another identity's VFS, and no role stands for the user alone.
+		// why Delegable: only the user roots a write of another identity's VFS, and no role stands for the user alone.
 		authmod.Delegable[*vfs.WriteAction](mod.isUser),
 		authmod.Func[*tree.ReadAction](mod.isUser),
 		authmod.Func[*tree.WriteAction](mod.isUser),

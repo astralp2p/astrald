@@ -1,6 +1,7 @@
 package user
 
 import (
+	"maps"
 	"testing"
 	"time"
 
@@ -133,6 +134,36 @@ func TestUserWritePassesDownOneChain(t *testing.T) {
 		if writes(subject, vfsID) {
 			t.Errorf("the subject of a contract of %s writes the VFS", name)
 		}
+	}
+}
+
+// TestTheUserIssuesFourActions: of the actions the module has a row for, the
+// user passes on by contract the three reads of a trusted member and the VFS
+// write. Every other row answers for the user as the caller alone.
+func TestTheUserIssuesFourActions(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := authWalk(t, userID, nodeID)
+
+	issued := map[string]bool{}
+	for _, h := range mod.Authorizers() {
+		action, ok := astral.New(h.ActionType()).(authapi.Authorizable)
+		if !ok {
+			t.Fatalf("%v is no action", h.ActionType())
+		}
+		if _, role := action.(authapi.Role); role {
+			continue
+		}
+		action.SetActor(userID)
+		if authority.AuthorizeIssuer(astral.NewContext(nil), action) {
+			issued[h.ActionType()] = true
+		}
+	}
+	want := map[string]bool{
+		readObjectType: true, searchObjectType: true,
+		vfsapi.ReadAction{}.ObjectType(): true, vfsapi.WriteAction{}.ObjectType(): true,
+	}
+	if !maps.Equal(issued, want) {
+		t.Errorf("the user issues %v; want %v", issued, want)
 	}
 }
 

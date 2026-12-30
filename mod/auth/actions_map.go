@@ -50,7 +50,7 @@ func (typedFunc[T]) ActionType() string {
 }
 
 // Delegable authorizes T with p for the caller and for the issuer of a contract, at any hop.
-// note: every actor p accepts can lend T by contract and approve a request for it.
+// note: every actor p accepts can lend T by contract, and T counts as its own when it approves a request.
 func Delegable[T auth.Authorizable](p func(*astral.Context, auth.Authorizable) bool) TypedHandler {
 	return delegableFunc[T](p)
 }

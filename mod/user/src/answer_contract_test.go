@@ -332,6 +332,29 @@ func TestOnlyTheUserApprovesAVFSWrite(t *testing.T) {
 	}
 }
 
+// TestTheUserApprovesNoVFSWriteWithoutAVFS: the approval as the user of a
+// request for a VFS write whose clause names no VFS answers "no power".
+func TestTheUserApprovesNoVFSWriteWithoutAVFS(t *testing.T) {
+	zero := astral.NewBundle()
+	if err := zero.Append(&astral.Identity{}); err != nil {
+		t.Fatalf("list the zero identity: %v", err)
+	}
+	for name, constraints := range map[string]*astral.Bundle{
+		"no constraints": nil, "an empty bundle": astral.NewBundle(), "the zero identity": zero,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWalkFixture(t, managesSwarm)
+			f.holdUserKey()
+			clause := &authapi.Clause{Type: astral.String8(vfsapi.WriteAction{}.ObjectType()), Constraints: constraints}
+			req := f.fileRequest(t, nil, clausesRequest(clause))
+			before := answerIDs(f.mod.swarmState)
+
+			requireRefusal(t, f.answerAs(t, f.userID, mustID(t, req), "approve", "user", ""), usermod.ErrNoPower.Error())
+			f.requireUnchanged(t, before)
+		})
+	}
+}
+
 // TestAnswerContractWaitsForFiledAt: the reactor of a Privileged node that
 // holds the clause writes nothing and reports no error for a request of a
 // Privileged filer filed 200 ms ahead, and a pass after its FiledAt writes the
