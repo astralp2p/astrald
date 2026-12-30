@@ -22,25 +22,29 @@ const quietWait = 4 * time.Second
 
 // TestFilesChangedOutsideStoreReachIt: a node indexes an entry file written
 // outside its store and writes back a removed one, also after the removal of
-// /swarmstate.
+// every kind folder.
 func TestFilesChangedOutsideStoreReachIt(t *testing.T) {
 	n := runClaimed(t, "")
 	requireOutsideChangesReachStore(t, n)
 
-	removeOutside(t, n, user.SwarmStateDir)
+	removeFolders(t, n)
 	requireOutsideChangesReachStore(t, n)
 }
 
-// TestWatchReopensAfterOverflow: the removal of /swarmstate raises more events
+// TestWatchReopensAfterOverflow: the removal of a kind folder raises more events
 // than the queue of the watch holds, so the node receives IN_Q_OVERFLOW in
-// place of the removals of the watched folders.
+// place of the removal of the folder.
 func TestWatchReopensAfterOverflow(t *testing.T) {
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "", "vfs": "watch_queue_limit: 24\n"})
 	n.Bootstrap("")
 	waitActiveContract(t, n)
 	requireOutsideChangesReachStore(t, n)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	folder := addRequests(t, ctx, n, 25)
+	time.Sleep(quietWait)
 
-	removeOutside(t, n, user.SwarmStateDir)
+	removeOutside(t, n, folder)
 	requireOutsideChangesReachStore(t, n)
 }
 
@@ -97,15 +101,38 @@ func requireOutsideChangesReachStore(t *testing.T, n *nodetest.Node) {
 
 	name := swarmstate.Name(*id, entry)
 	time.Sleep(quietWait)
-	removeOutside(t, n, user.SwarmStateDir+"/"+name)
+	removeOutside(t, n, "/"+name)
 	requireSoon(t, "a removed file is written back", func() bool {
 		_, err := files.Read(ctx, name)
 		return err == nil
 	})
 }
 
-// removeOutside removes the entry at path from the VFS of n, as a root caller
-// can.
+// addRequests adds count requests to the set of n and returns their kind folder.
+func addRequests(t *testing.T, ctx *astral.Context, n *nodetest.Node, count int) string {
+	t.Helper()
+	for range count {
+		addEntry(t, ctx, swarmStoreOf(t, n), requestOfNode(t, ctx, n))
+	}
+	return "/" + (&user.SignedContractRequest{}).ObjectType()
+}
+
+// removeFolders removes every folder of the VFS of n that holds its set.
+func removeFolders(t *testing.T, n *nodetest.Node) {
+	t.Helper()
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	folders, err := filesClientTo(n, n).Ls(ctx, n.Identity(), "/")
+	if err != nil || len(folders) == 0 {
+		t.Fatalf("list the folders of the set = %v, %v", folders, err)
+	}
+	for _, folder := range folders {
+		removeOutside(t, n, "/"+string(folder.Name))
+	}
+}
+
+// removeOutside removes the entry at path from the VFS of n that holds its set,
+// as a root caller can.
 func removeOutside(t *testing.T, n *nodetest.Node, path string) {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)

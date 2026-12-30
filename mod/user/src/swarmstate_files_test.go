@@ -16,6 +16,7 @@ import (
 	"time"
 
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	vfsapi "github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -25,8 +26,9 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// fakeVFS is a node that serves vfs.ls, vfs.stat and vfs.write of its own VFS to
-// itself only, as the vfs module answers them, over files keyed by path. A write
+// fakeVFS is a node that serves vfs.ls, vfs.stat and vfs.write of its VFSes to
+// itself only, as the vfs module answers them, over files keyed by the name of
+// the VFS and the path. A write
 // of a new file past maxFiles is cut off with vfsapi.ErrQuotaExceeded, as the vfs
 // module cuts off a stream over the byte limit. Its local repository holds the
 // content of its files.
@@ -35,15 +37,23 @@ type fakeVFS struct {
 	id       *astral.Identity
 	files    sig.Map[string, []byte]
 	maxFiles int
+	// noRoomFor names a VFS that does not exist and cannot be created.
+	noRoomFor string
+	// unreadable makes each read of the local repository fail.
+	unreadable bool
 	// unmarkedReads counts the reads of the local repository without the
 	// housekeeping mark.
 	unmarkedReads atomic.Int32
 }
 
 type fakeVFSArgs struct {
+	Name  string
 	Path  string
 	Limit uint64
 }
+
+// key returns the key of the file or folder the arguments name.
+func (a fakeVFSArgs) key() string { return a.Name + ":" + strings.TrimSuffix(a.Path, "/") }
 
 func newFakeVFS(t *testing.T, maxFiles int) *fakeVFS {
 	t.Helper()
@@ -71,9 +81,12 @@ func (f *fakeVFS) ls(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSAr
 	ch := q.Accept()
 	defer ch.Close()
 
+	if args.Name == f.noRoomFor {
+		return ch.Send(astral.Err(vfsapi.ErrNoVFSesLeft))
+	}
 	entries := map[string]*vfsapi.Entry{}
-	for file := range f.files.Clone() {
-		rest, ok := strings.CutPrefix(file, args.Path+"/")
+	for file, data := range f.files.Clone() {
+		rest, ok := strings.CutPrefix(file, args.key()+"/")
 		if !ok {
 			continue
 		}
@@ -81,7 +94,13 @@ func (f *fakeVFS) ls(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSAr
 		entries[name] = &vfsapi.Entry{Name: astral.String8(name)}
 		if nested {
 			entries[name].Flags = vfsapi.FlagFolder
+			continue
 		}
+		id, err := astral.Resolve(bytes.NewReader(data))
+		if err != nil {
+			return ch.Send(astral.Err(err))
+		}
+		entries[name].ID = *id
 	}
 	if len(entries) == 0 {
 		return ch.Send(astral.Err(vfsapi.ErrNotFound))
@@ -95,12 +114,18 @@ func (f *fakeVFS) ls(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSAr
 }
 
 func (f *fakeVFS) stat(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
-	data, ok := f.files.Get(args.Path)
-	if !ok || !q.Caller().IsEqual(f.id) {
+	data, ok := f.files.Get(args.key())
+	if !q.Caller().IsEqual(f.id) {
 		return q.Reject()
 	}
 	ch := q.Accept()
 	defer ch.Close()
+	switch {
+	case args.Name == f.noRoomFor:
+		return ch.Send(astral.Err(vfsapi.ErrNoVFSesLeft))
+	case !ok:
+		return ch.Send(astral.Err(vfsapi.ErrNotFound))
+	}
 
 	id, err := astral.Resolve(bytes.NewReader(data))
 	if err != nil {
@@ -125,6 +150,9 @@ type fakeLocal struct {
 func (r fakeLocal) Read(ctx *astral.Context, id *astral.ObjectID, offset, limit int64) (objectsmod.Reader, error) {
 	if !objectsmod.IsHousekeeping(ctx) {
 		r.vfs.unmarkedReads.Add(1)
+	}
+	if r.vfs.unreadable {
+		return nil, objectsmod.ErrNotFound
 	}
 	for _, data := range r.vfs.files.Clone() {
 		if content, _ := astral.Resolve(bytes.NewReader(data)); *content != *id {
@@ -157,7 +185,7 @@ func (f *fakeVFS) write(_ *astral.Context, q *routing.IncomingQuery, args fakeVF
 		return err
 	}
 
-	_, replaced := f.files.Get(args.Path)
+	_, replaced := f.files.Get(args.key())
 	full := !replaced && f.files.Len() >= f.maxFiles
 	var data []byte
 	err := ch.Switch(
@@ -178,13 +206,18 @@ func (f *fakeVFS) write(_ *astral.Context, q *routing.IncomingQuery, args fakeVF
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
-	f.files.Replace(args.Path, data)
+	f.files.Replace(args.key(), data)
 	return ch.Send(&vfsapi.Entry{Name: astral.String8(path.Base(args.Path)), ID: *id})
+}
+
+// setFiles returns the files of the set in vfs, with the kind folders kinds.
+func setFiles(vfs *fakeVFS, kinds ...string) swarmFiles {
+	return swarmFiles{node: vfs, repos: vfs, vfs: userapi.SwarmStateVFS, kinds: kinds}
 }
 
 func TestFilesWriteReturnsContentID(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
-	files := swarmFiles{node: vfs, repos: vfs}
+	files := setFiles(vfs)
 	ctx := astral.NewContext(nil)
 	data := []byte("an entry")
 
@@ -199,8 +232,8 @@ func TestFilesWriteReturnsContentID(t *testing.T) {
 	if *id != *want {
 		t.Errorf("Write = %v, want %v", id, want)
 	}
-	if stored, _ := vfs.files.Get("/swarmstate/name"); !bytes.Equal(stored, data) {
-		t.Errorf("/swarmstate/name holds %q, want %q", stored, data)
+	if stored, _ := vfs.files.Get("swarmstate:/name"); !bytes.Equal(stored, data) {
+		t.Errorf("swarmstate:/name holds %q, want %q", stored, data)
 	}
 	if read, err := files.Read(ctx, "name"); err != nil || !bytes.Equal(read, data) {
 		t.Errorf("Read = %q, %v; want %q", read, err, data)
@@ -208,12 +241,12 @@ func TestFilesWriteReturnsContentID(t *testing.T) {
 }
 
 // TestFilesListReadsKindFolders: List names the files of the folders of the
-// known kinds only; a file at the root, as the flat layout left it, in a
-// folder of no kind, or deeper than a kind folder is not listed.
+// known kinds only; a file at the root, in a folder of no kind, deeper than a
+// kind folder, or in another VFS is not listed.
 func TestFilesListReadsKindFolders(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
 	kinds := swarmstate.UserKinds().Names()
-	files := swarmFiles{node: vfs, repos: vfs, kinds: kinds}
+	files := setFiles(vfs, kinds...)
 	ctx := astral.NewContext(nil)
 
 	names, err := files.List(ctx)
@@ -223,8 +256,8 @@ func TestFilesListReadsKindFolders(t *testing.T) {
 
 	k1, k2 := kinds[0], kinds[1]
 	for _, file := range []string{
-		"/swarmstate/flat", "/swarmstate/" + k2 + "/b", "/swarmstate/" + k1 + "/a",
-		"/swarmstate/" + k1 + "/sub/c", "/swarmstate/no.such_kind/e", "/other/d",
+		"swarmstate:/flat", "swarmstate:/" + k2 + "/b", "swarmstate:/" + k1 + "/a",
+		"swarmstate:/" + k1 + "/sub/c", "swarmstate:/no.such_kind/e", "default:/" + k1 + "/d",
 	} {
 		vfs.files.Set(file, []byte(file))
 	}
@@ -239,9 +272,9 @@ func TestFilesListReadsKindFolders(t *testing.T) {
 
 func TestFilesReadStopsPastMaxEntrySize(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
-	vfs.files.Set("/swarmstate/big", make([]byte, 2*swarmstate.MaxEntrySize))
+	vfs.files.Set("swarmstate:/big", make([]byte, 2*swarmstate.MaxEntrySize))
 
-	data, err := swarmFiles{node: vfs, repos: vfs}.Read(astral.NewContext(nil), "big")
+	data, err := setFiles(vfs).Read(astral.NewContext(nil), "big")
 	if err != nil || len(data) != swarmstate.MaxEntrySize+1 {
 		t.Errorf("Read = %v bytes, %v; want %v bytes", len(data), err, swarmstate.MaxEntrySize+1)
 	}
@@ -251,9 +284,9 @@ func TestFilesReadStopsPastMaxEntrySize(t *testing.T) {
 // times of the content unchanged.
 func TestFilesReadIsHousekeeping(t *testing.T) {
 	vfs := newFakeVFS(t, 10)
-	vfs.files.Set("/swarmstate/name", []byte("an entry"))
+	vfs.files.Set("swarmstate:/name", []byte("an entry"))
 
-	data, err := swarmFiles{node: vfs, repos: vfs}.Read(astral.NewContext(nil), "name")
+	data, err := setFiles(vfs).Read(astral.NewContext(nil), "name")
 	if err != nil || string(data) != "an entry" {
 		t.Fatalf("Read = %q, %v; want %q", data, err, "an entry")
 	}
@@ -268,7 +301,7 @@ func TestFilesQuotaRefusalIsErrFull(t *testing.T) {
 	vfs := newFakeVFS(t, 2)
 	// note: the entries are strings, so the table holds their kind.
 	kinds := swarmstate.Kinds{Requests: map[string]swarmstate.RequestKind{astral.String8("").ObjectType(): {}}}
-	store := swarmstate.New(swarmFiles{node: vfs, repos: vfs}, kinds,
+	store := swarmstate.New(setFiles(vfs), kinds,
 		func(astral.Object) error { return nil },
 		func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept })
 	ctx := astral.NewContext(nil)

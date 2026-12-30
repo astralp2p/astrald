@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/astralp2p/astral-go/api/objects"
+	userapi "github.com/astralp2p/astral-go/api/user"
 	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
@@ -126,8 +127,13 @@ func TestSyncAliasStillWorks(t *testing.T) {
 	})
 }
 
-// storePath is a file under a directory laid out as the SwarmState store, one file per entry.
-const storePath = "/swarmstate/entry"
+// storePath is a file in the VFS that holds the SwarmState of a node.
+const storePath = "/entry"
+
+// storeArgs returns the arguments that name storePath in the VFS of vfsID that holds its SwarmState.
+func storeArgs(vfsID *astral.Identity) query.Args {
+	return query.Args{"vfs": vfsID, "name": userapi.SwarmStateVFS, "path": storePath}
+}
 
 // TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser: the user is a VFS root caller
 // (mod/vfs/src/authorize.go isRootCaller), so a sibling relaying as the user would replace or
@@ -149,7 +155,7 @@ func TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser(t *testing.T) {
 
 	relayed := clientOn(b, a, userID)
 	requireRejected(t, "vfs.write on a", writeFile(ctx, relayed, a.Identity(), []byte("forged")))
-	ch, err := relayed.QueryChannel(ctx, "vfs.remove", query.Args{"vfs": a.Identity(), "path": storePath})
+	ch, err := relayed.QueryChannel(ctx, "vfs.remove", storeArgs(a.Identity()))
 	if err == nil {
 		ch.Close()
 	}
@@ -163,7 +169,7 @@ func TestMemberCannotWriteOrDeleteVFSOnPeerThroughRelayAsUser(t *testing.T) {
 // writeFile writes content to storePath of the VFS of vfsID through c, and answers the
 // rejection of the query, the refusal of the op, or nil once the file is committed.
 func writeFile(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, content []byte) error {
-	ch, err := c.QueryChannel(ctx, "vfs.write", query.Args{"vfs": vfsID, "path": storePath})
+	ch, err := c.QueryChannel(ctx, "vfs.write", storeArgs(vfsID))
 	if err != nil {
 		return err
 	}
@@ -193,7 +199,7 @@ func writeFile(ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity, c
 func readFile(t *testing.T, ctx *astral.Context, c *astrald.Client, vfsID *astral.Identity) string {
 	t.Helper()
 
-	conn, err := c.Query(ctx, "vfs.read", query.Args{"vfs": vfsID, "path": storePath})
+	conn, err := c.Query(ctx, "vfs.read", storeArgs(vfsID))
 	if err != nil {
 		t.Fatalf("vfs.read: %v", err)
 	}

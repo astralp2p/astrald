@@ -41,7 +41,7 @@ func requireEntry(t *testing.T, got astral.Object, want *astral.ObjectID) {
 	}
 }
 
-// TestSwarmStateReadAsksSeeSwarm: a listing of /swarmstate or of a kind folder
+// TestSwarmStateReadAsksSeeSwarm: a listing of the root or of a kind folder
 // asks SeeSwarm for the whole swarm, and an entry file asks it for the entry
 // its name names.
 func TestSwarmStateReadAsksSeeSwarm(t *testing.T) {
@@ -55,9 +55,9 @@ func TestSwarmStateReadAsksSeeSwarm(t *testing.T) {
 		fileID *astral.ObjectID
 		want   *astral.ObjectID
 	}{
-		{path: "/swarmstate"},
-		{path: "/swarmstate/kind"},
-		{path: "/swarmstate/kind/" + id.String(), fileID: id, want: id},
+		{path: "/"},
+		{path: "/kind"},
+		{path: "/kind/" + id.String(), fileID: id, want: id},
 	} {
 		if !mod.AuthorizeSwarmStateRead(nil, actor, tc.path, tc.fileID) {
 			t.Fatalf("%v refused; want the SeeSwarm verdict", tc.path)
@@ -70,21 +70,21 @@ func TestSwarmStateReadAsksSeeSwarm(t *testing.T) {
 	}
 
 	auth.verdict = false
-	if mod.AuthorizeSwarmStateRead(nil, actor, "/swarmstate", nil) {
+	if mod.AuthorizeSwarmStateRead(nil, actor, "/", nil) {
 		t.Fatal("a listing SeeSwarm refuses was allowed")
 	}
 }
 
 // TestSwarmStateReadRefusesWithoutAsking: an entry file whose ObjectID is not
-// the ID in its name, a path that names no file, and every path outside
-// /swarmstate are refused before SeeSwarm is asked.
+// the ID in its name, and a path that names no folder or entry file of the set,
+// are refused before SeeSwarm is asked.
 func TestSwarmStateReadRefusesWithoutAsking(t *testing.T) {
 	mod := readModule(t, newMemFiles())
 	auth := mod.Auth.(*recordingAuth)
 	actor := astral.GenerateIdentity()
 	id := mustID(t, astral.NewString8("entry"))
 	other := mustID(t, astral.NewString8("other"))
-	file := "/swarmstate/kind/" + id.String()
+	file := "/kind/" + id.String()
 
 	for _, tc := range []struct {
 		path   string
@@ -92,13 +92,13 @@ func TestSwarmStateReadRefusesWithoutAsking(t *testing.T) {
 	}{
 		{path: file, fileID: other},
 		{path: file},
-		{path: "/swarmstate/kind/not-an-id", fileID: id},
-		{path: "/swarmstate/kind/" + id.String() + "/deeper", fileID: id},
-		{path: "/swarmstate/"},
-		{path: "/swarmstate/kind/"},
-		{path: "/swarmstatex"},
-		{path: "/other"},
-		{path: "/"},
+		{path: "/kind/not-an-id", fileID: id},
+		{path: "/kind/" + id.String() + "/deeper", fileID: id},
+		{path: "/swarmstate/kind/" + id.String(), fileID: id},
+		{path: "/kind/"},
+		{path: "//"},
+		{path: "//" + id.String(), fileID: id},
+		{path: "kind"},
 		{path: ""},
 	} {
 		before := len(auth.recorded())

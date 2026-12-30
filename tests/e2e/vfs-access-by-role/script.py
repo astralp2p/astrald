@@ -8,7 +8,7 @@ each owner writes a file into its own, its first use of it. Then every asker
 makes its calls and the driver records how each came back, under the name
 `<asker>.<op>.<target>`:
 
-- an app on node1 reads and stats the eight entries of node1's `/swarmstate`
+- an app on node1 reads and stats the eight entries of node1's VFS `swarmstate`
   that name app1 or app2 or neither (below), and does the same on its own VFS
   and on the other app's;
 - the User on node1, and node1's own token, read and write app1's VFS;
@@ -137,11 +137,13 @@ async def main():
         for asker in ("app1", "app2"):
             other = "app2" if asker == "app1" else "app1"
             async with await app(asker) as c:
-                await record(asker, c, n1["identity"], "ls", "/swarmstate", "swarmstate")
+                await record(asker, c, n1["identity"], "ls", "/", "swarmstate",
+                             name=swarmstate.VFS)
                 for label, (kind, id_) in named.items():
-                    path = f"/swarmstate/{kind}/{id_}"
+                    path = f"/{kind}/{id_}"
                     for op in ("read", "stat"):
-                        await record(asker, c, n1["identity"], op, path, label)
+                        await record(asker, c, n1["identity"], op, path, label,
+                                     name=swarmstate.VFS)
                 await record(asker, c, ids[asker], "ls", "/notes", "own")
                 await record(asker, c, ids[asker], "read", PLANTED[asker], "own")
                 await record(asker, c, ids[asker], "stat", PLANTED[asker], "own")
@@ -159,7 +161,8 @@ async def main():
             await record("user", c, ids["app2"], "read", PLANTED["app2"], "app2")
             await record("user", c, n1["identity"], "ls", "/", "node1")
             for label, (kind, id_) in named.items():
-                await record("user", c, n1["identity"], "read", f"/swarmstate/{kind}/{id_}", label)
+                await record("user", c, n1["identity"], "read", f"/{kind}/{id_}", label,
+                             name=swarmstate.VFS)
             await record("user", c, ids["app1"], "write", "/notes/by-user.txt", "app1")
         await record("node1", node1, ids["app1"], "read", PLANTED["app1"], "app1")
         await record("node1", node1, ids["app1"], "write", "/notes/by-node.txt", "app1")

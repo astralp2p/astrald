@@ -4,16 +4,19 @@ import (
 	"errors"
 
 	"github.com/astralp2p/astral-go/api/objects"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 )
 
-// dir is the folder of a node's own VFS that holds its swarm state: one kind
-// folder per object type, and in it one file per entry, named by the entry's
-// ID (mod/user/src/swarmstate.Name).
-const dir = "/swarmstate"
+// args returns the arguments that name path in the VFS of a node that holds its
+// swarm state: one folder per object type at the root, and in it one file per
+// entry, named by the entry's ID (mod/user/src/swarmstate.Name).
+func args(path string) query.Args {
+	return query.Args{"name": user.SwarmStateVFS, "path": path}
+}
 
 // Plant writes the entry into the files of the swarm state of n, as a root
 // caller of its VFS can, and returns the ID the file is named by. The set of n
@@ -31,7 +34,7 @@ func (n *Node) Plant(ctx *astral.Context, entry astral.Object) (*astral.ObjectID
 		return nil, err
 	}
 
-	ch, err := n.Client.QueryChannel(ctx, vfs.MethodWrite, query.Args{"path": dir + "/" + entry.ObjectType() + "/" + id.String()})
+	ch, err := n.Client.QueryChannel(ctx, vfs.MethodWrite, args("/"+entry.ObjectType()+"/"+id.String()))
 	if err != nil {
 		return nil, err
 	}
@@ -66,13 +69,9 @@ func (n *Node) Plant(ctx *astral.Context, entry astral.Object) (*astral.ObjectID
 }
 
 // Files returns the names of the files in the kind folders of the swarm state
-// of n, which are entry IDs. A node that has written no entry has no folder,
-// and lists none.
+// of n, which are entry IDs.
 func (n *Node) Files(ctx *astral.Context) ([]string, error) {
-	kinds, err := n.ls(ctx, dir)
-	if errors.Is(err, vfs.ErrNotFound) {
-		return nil, nil
-	}
+	kinds, err := n.ls(ctx, "/")
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +81,7 @@ func (n *Node) Files(ctx *astral.Context) ([]string, error) {
 		if !kind.IsFolder() {
 			continue
 		}
-		files, err := n.ls(ctx, dir+"/"+string(kind.Name))
+		files, err := n.ls(ctx, "/"+string(kind.Name))
 		if err != nil {
 			return nil, err
 		}
@@ -95,9 +94,10 @@ func (n *Node) Files(ctx *astral.Context) ([]string, error) {
 	return names, nil
 }
 
-// ls returns the entries of the folder at path in the VFS of n.
+// ls returns the entries of the folder at path in the files of the swarm state
+// of n.
 func (n *Node) ls(ctx *astral.Context, path string) ([]*vfs.Entry, error) {
-	ch, err := n.Client.QueryChannel(ctx, vfs.MethodLs, query.Args{"path": path})
+	ch, err := n.Client.QueryChannel(ctx, vfs.MethodLs, args(path))
 	if err != nil {
 		return nil, err
 	}

@@ -251,7 +251,7 @@ func pullError(err error) error {
 // node.
 func (mod *Module) readSwarmEntry(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 	self := mod.node.Identity()
-	client := vfsClient.New(peer, core.NewClientAs(mod.node, self))
+	client := vfsClient.New(peer, core.NewClientAs(mod.node, self)).WithName(user.SwarmStateVFS)
 	data, err := client.Read(ctx.WithIdentity(self), peer, ref.Path(), 0, swarmsync.MaxSize)
 	if err != nil {
 		return nil, err

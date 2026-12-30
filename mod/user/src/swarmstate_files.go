@@ -6,7 +6,6 @@ import (
 	"io"
 
 	objectsapi "github.com/astralp2p/astral-go/api/objects"
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
@@ -26,16 +25,19 @@ const (
 	swarmWatchMask = vfs.InCloseWrite | vfs.InMovedTo | vfs.InMovedFrom | vfs.InDelete | swarmFolderGone | vfs.InOnlyDir
 )
 
-// swarmFiles is swarmstate.Files over the node's own VFS: vfs.ls, vfs.stat and
-// vfs.write sent to the node, as the node, and the content of a file read from
-// the local repository. Watch reports the changes of the files.
+// swarmFiles is swarmstate.Files over a folder of a VFS of the node: vfs.ls,
+// vfs.stat and vfs.write sent to the node, as the node, and the content of a
+// file read from the local repository. Watch reports the changes of the files.
 //
 // why: the vfs module has no Go API for files, only its ops (mod/vfs/module.go).
-// note: the node is a root caller of its VFS, and so is its user, who can
-// write the folder without the store.
+// note: the node is a root caller of its VFSes, and so is its user, who can
+// write the files without the store.
 type swarmFiles struct {
 	node  astral.Node
 	repos repoFinder
+	// vfs is the name of the VFS, and dir the path of the folder in it that
+	// holds the kind folders, "" for the root.
+	vfs, dir string
 	// kinds names the kind folders List reads and Watch watches:
 	// swarmstate.Kinds.Names of the kind table.
 	kinds []string
@@ -56,25 +58,36 @@ var _ swarmstate.Files = swarmFiles{}
 // folder it lists with its ObjectID, which computes and stores the directory
 // of a changed folder on every rescan; a kind folder holds only files.
 // why no other folder: an entry of a kind not in the table is not admitted,
-// and a file at the root, left by the flat layout, holds no entry; the node
-// resyncs its set from its peers.
+// and a file outside a kind folder holds no entry.
 func (f swarmFiles) List(ctx *astral.Context) ([]string, error) {
 	var names []string
+	err := f.each(ctx, func(kind string, file *vfs.Entry) {
+		names = append(names, kind+"/"+string(file.Name))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+// each calls fn for each file in the kind folders. A kind folder that does not
+// exist holds none.
+func (f swarmFiles) each(ctx *astral.Context, fn func(kind string, file *vfs.Entry)) error {
 	for _, kind := range f.kinds {
-		files, err := f.ls(ctx, user.SwarmStateDir+"/"+kind)
+		files, err := f.ls(ctx, f.path(kind))
 		if errors.Is(err, vfs.ErrNotFound) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, file := range files {
 			if !file.IsFolder() {
-				names = append(names, kind+"/"+string(file.Name))
+				fn(kind, file)
 			}
 		}
 	}
-	return names, nil
+	return nil
 }
 
 // ls returns the entries of the folder at path.
@@ -128,7 +141,7 @@ func (f swarmFiles) Read(ctx *astral.Context, name string) ([]byte, error) {
 
 // stat returns the ID of the content of the named file.
 func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, error) {
-	conn, err := f.route(ctx, vfs.MethodStat, query.Args{"path": user.SwarmStateDir + "/" + name})
+	conn, err := f.route(ctx, vfs.MethodStat, query.Args{"path": f.path(name)})
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +160,7 @@ func (f swarmFiles) stat(ctx *astral.Context, name string) (*astral.ObjectID, er
 // the ID of its content. A refusal by the limits of the node's identity,
 // which cover all its VFSes, returns swarmstate.ErrFull.
 func (f swarmFiles) Write(ctx *astral.Context, name string, data []byte) (*astral.ObjectID, error) {
-	id, err := f.write(ctx, user.SwarmStateDir+"/"+name, data)
+	id, err := f.write(ctx, f.path(name), data)
 	if errors.Is(err, vfs.ErrQuotaExceeded) || errors.Is(err, vfs.ErrNoInodesLeft) {
 		return nil, fmt.Errorf("%w: %w", swarmstate.ErrFull, err)
 	}
@@ -192,9 +205,9 @@ func (f swarmFiles) write(ctx *astral.Context, file string, data []byte) (*astra
 	return &entry.ID, nil
 }
 
-// Watch creates the folder of the set and each kind folder, watches them with
-// vfs.watch, and calls changed once all are watched and after each change of a
-// file in them. It returns when ctx ends, or with the reason the watch ended.
+// Watch creates each kind folder, watches them with vfs.watch, and calls changed
+// once all are watched and after each change of a file in them. It returns when
+// ctx ends, or with the reason the watch ended.
 //
 // why it creates the folders: add_watch refuses a folder that does not exist.
 // why changed once all are watched: it covers the changes made before.
@@ -202,14 +215,13 @@ func (f swarmFiles) write(ctx *astral.Context, file string, data []byte) (*astra
 // watched folder, which no later event reports.
 // note: changed must not block, or the vfs ends the query of a slow reader.
 func (f swarmFiles) Watch(ctx *astral.Context, changed func()) error {
-	folders := f.folders()
-	for _, folder := range folders {
-		if err := f.mkdir(ctx, folder); err != nil {
-			return fmt.Errorf("create %v: %w", folder, err)
+	for _, kind := range f.kinds {
+		if err := f.mkdir(ctx, f.path(kind)); err != nil {
+			return fmt.Errorf("create %v: %w", f.path(kind), err)
 		}
 	}
 
-	conn, err := f.route(ctx, vfs.MethodWatch, nil)
+	conn, err := f.route(ctx, vfs.MethodWatch, query.Args{})
 	if err != nil {
 		return err
 	}
@@ -220,13 +232,13 @@ func (f swarmFiles) Watch(ctx *astral.Context, changed func()) error {
 	if err != nil {
 		return err
 	}
-	for _, folder := range folders {
-		if err := ch.Send(&vfs.AddWatch{Path: astral.String16(folder), Mask: swarmWatchMask}); err != nil {
+	for _, kind := range f.kinds {
+		if err := ch.Send(&vfs.AddWatch{Path: astral.String16(f.path(kind)), Mask: swarmWatchMask}); err != nil {
 			return err
 		}
 	}
 
-	unwatched := len(folders)
+	unwatched := len(f.kinds)
 	return ch.Switch(
 		func(*vfs.WatchDescriptor) {
 			if unwatched--; unwatched == 0 {
@@ -246,13 +258,9 @@ func (f swarmFiles) Watch(ctx *astral.Context, changed func()) error {
 	)
 }
 
-// folders returns the folder of the set and each kind folder in it.
-func (f swarmFiles) folders() []string {
-	folders := []string{user.SwarmStateDir}
-	for _, kind := range f.kinds {
-		folders = append(folders, user.SwarmStateDir+"/"+kind)
-	}
-	return folders
+// path returns the path in the VFS of the file or kind folder name.
+func (f swarmFiles) path(name string) string {
+	return f.dir + "/" + name
 }
 
 // mkdir creates the folder at path unless it exists.
@@ -267,8 +275,10 @@ func (f swarmFiles) mkdir(ctx *astral.Context, path string) error {
 	return ch.Switch(channel.ExpectAck, channel.PassErrors, channel.FailOnEOF(), channel.WithContext(ctx))
 }
 
-// route sends a query to this node as the node and returns its connection.
+// route sends a query about the VFS to this node, as the node, and returns its
+// connection.
 func (f swarmFiles) route(ctx *astral.Context, method string, args query.Args) (astral.Conn, error) {
+	args["name"] = f.vfs
 	q := query.New(f.node.Identity(), f.node.Identity(), method, args)
 	return query.RouteInFlight(ctx.WithIdentity(f.node.Identity()), f.node, astral.Launch(q))
 }

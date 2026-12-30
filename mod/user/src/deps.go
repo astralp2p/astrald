@@ -36,8 +36,8 @@ type Deps struct {
 	Sys       sys.Module
 	Nearby    nearby.Module
 	Tree      tree.Module
-	// why required: SwarmState lives in the node's own VFS, which the vfs
-	// module creates; a module list without vfs stops the node at load.
+	// why required: SwarmState lives in a VFS of the node; a module list
+	// without vfs stops the node at load.
 	VFS vfsmod.Module
 }
 
@@ -71,9 +71,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// why before the store: every module is loaded before this stage, so the
 	// table is complete before any entry is admitted.
 	mod.kinds = mod.newSwarmKinds(loadedModules(mod.node))
-	files := swarmFiles{node: mod.node, repos: mod.Objects, kinds: mod.kinds.swarm.Names()}
-	mod.swarmState = mod.newSwarmState(files)
-	mod.watchSwarmFiles = files.Watch
+	mod.openSwarmState()
 	mod.swarmPuller = mod.newSwarmPuller(mod.swarmState)
 	signer := &subjectSigner{node: mod.node.Identity(), sign: mod.signAsNode}
 	mod.AddSwarmReactor("subject_signer", usermod.ReactOn(signer.react))
