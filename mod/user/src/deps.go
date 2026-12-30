@@ -3,7 +3,6 @@ package user
 import (
 	"github.com/astralp2p/astral-go/api/bip137sig"
 	cryptoapi "github.com/astralp2p/astral-go/api/crypto"
-	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/mod/apphost"
@@ -72,16 +71,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	// why before the store: every module is loaded before this stage, so the
 	// table is complete before any entry is admitted.
 	mod.kinds = mod.newSwarmKinds(loadedModules(mod.node))
-	files := mod.newSwarmFiles()
-	mod.swarmState = mod.newSwarmState(files)
-	mod.watchSwarmFiles = files.Watch
-	mod.prepareSwarmFiles = mod.carryOverSwarmFiles
-	// why here too: an op may add an entry before Run loads the set.
-	// why the error is only logged: Run creates the VFS again until it succeeds
-	// (loadSwarmFiles), and an error here stops the node.
-	if err := mod.VFS.CreateVFS(mod.node.Identity(), userapi.SwarmStateVFS); err != nil {
-		mod.log.Error("create the vfs of the swarm state: %v", err)
-	}
+	mod.openSwarmState()
 	mod.swarmPuller = mod.newSwarmPuller(mod.swarmState)
 	signer := &subjectSigner{node: mod.node.Identity(), sign: mod.signAsNode}
 	mod.AddSwarmReactor("subject_signer", usermod.ReactOn(signer.react))

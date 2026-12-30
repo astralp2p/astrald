@@ -157,15 +157,10 @@ func (f *swarmFollower) watch(ctx *astral.Context) error {
 	)
 }
 
-// entryFile is the ref of an entry file and the time the file was written.
+// entryFile is the ref of an entry file and the time the peer wrote the file.
 type entryFile struct {
 	ref     *user.SwarmStateRef
 	written astral.Time
-}
-
-// compareWritten orders entry files by the time they were written.
-func compareWritten(a, b entryFile) int {
-	return a.written.Time().Compare(b.written.Time())
 }
 
 // list returns a ref for each entry file in the watched kind folders, the oldest
@@ -206,7 +201,7 @@ func (f *swarmFollower) list(ctx *astral.Context) ([]*user.SwarmStateRef, error)
 		return nil, failed
 	}
 
-	slices.SortStableFunc(listed, compareWritten)
+	slices.SortStableFunc(listed, func(a, b entryFile) int { return a.written.Time().Compare(b.written.Time()) })
 	refs := make([]*user.SwarmStateRef, len(listed))
 	for i, e := range listed {
 		refs[i] = e.ref

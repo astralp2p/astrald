@@ -43,9 +43,6 @@ type Module struct {
 	// watchSwarmFiles is the Watch of the files of swarmState; see
 	// watchSwarmState.
 	watchSwarmFiles func(ctx *astral.Context, changed func()) error
-	// prepareSwarmFiles readies the files of swarmState before each load; see
-	// carryOverSwarmFiles.
-	prepareSwarmFiles func(ctx *astral.Context) error
 	// reactors runs the reactors attached with AddSwarmReactor over swarmState.
 	reactors *swarmReactors
 

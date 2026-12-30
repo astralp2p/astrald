@@ -338,7 +338,6 @@ func newReceiverFixture(t *testing.T, userID *astral.Identity) *receiverFixture 
 		}
 	}
 	f.mod.swarmState = f.mod.newSwarmState(f.files)
-	f.mod.prepareSwarmFiles = func(*astral.Context) error { return nil }
 	f.mod.refreshBans()
 
 	return f

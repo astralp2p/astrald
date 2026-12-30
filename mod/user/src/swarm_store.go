@@ -138,19 +138,14 @@ func (mod *Module) loadSwarmState() {
 	})
 }
 
-// loadSwarmFiles prepares the files of the set and runs Load, until both
-// succeed, waiting the swarm retry backoff between the runs. It reports false
-// when ctx ends first.
+// loadSwarmFiles runs Load until it succeeds, waiting the swarm retry
+// backoff between the runs. It reports false when ctx ends first.
 //
 // why the retry: Scan and the ban set wait for a whole load, and a ban set
-// read from a failed listing, or before each ban is copied, passes the bans it
-// lacks.
+// read from a failed listing passes every ban.
 func (mod *Module) loadSwarmFiles() bool {
 	for delay := swarmRetryFirst; ; delay = nextSwarmRetry(delay) {
-		err := mod.prepareSwarmFiles(mod.ctx)
-		if err == nil {
-			err = mod.swarmState.Load(mod.ctx)
-		}
+		err := mod.swarmState.Load(mod.ctx)
 		if err == nil {
 			return true
 		}

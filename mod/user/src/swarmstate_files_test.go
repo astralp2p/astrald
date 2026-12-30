@@ -37,6 +37,10 @@ type fakeVFS struct {
 	id       *astral.Identity
 	files    sig.Map[string, []byte]
 	maxFiles int
+	// noRoomFor names a VFS that does not exist and cannot be created.
+	noRoomFor string
+	// unreadable makes each read of the local repository fail.
+	unreadable bool
 	// unmarkedReads counts the reads of the local repository without the
 	// housekeeping mark.
 	unmarkedReads atomic.Int32
@@ -77,6 +81,9 @@ func (f *fakeVFS) ls(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSAr
 	ch := q.Accept()
 	defer ch.Close()
 
+	if args.Name == f.noRoomFor {
+		return ch.Send(astral.Err(vfsapi.ErrNoVFSesLeft))
+	}
 	entries := map[string]*vfsapi.Entry{}
 	for file, data := range f.files.Clone() {
 		rest, ok := strings.CutPrefix(file, args.key()+"/")
@@ -108,11 +115,17 @@ func (f *fakeVFS) ls(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSAr
 
 func (f *fakeVFS) stat(_ *astral.Context, q *routing.IncomingQuery, args fakeVFSArgs) error {
 	data, ok := f.files.Get(args.key())
-	if !ok || !q.Caller().IsEqual(f.id) {
+	if !q.Caller().IsEqual(f.id) {
 		return q.Reject()
 	}
 	ch := q.Accept()
 	defer ch.Close()
+	switch {
+	case args.Name == f.noRoomFor:
+		return ch.Send(astral.Err(vfsapi.ErrNoVFSesLeft))
+	case !ok:
+		return ch.Send(astral.Err(vfsapi.ErrNotFound))
+	}
 
 	id, err := astral.Resolve(bytes.NewReader(data))
 	if err != nil {
@@ -137,6 +150,9 @@ type fakeLocal struct {
 func (r fakeLocal) Read(ctx *astral.Context, id *astral.ObjectID, offset, limit int64) (objectsmod.Reader, error) {
 	if !objectsmod.IsHousekeeping(ctx) {
 		r.vfs.unmarkedReads.Add(1)
+	}
+	if r.vfs.unreadable {
+		return nil, objectsmod.ErrNotFound
 	}
 	for _, data := range r.vfs.files.Clone() {
 		if content, _ := astral.Resolve(bytes.NewReader(data)); *content != *id {

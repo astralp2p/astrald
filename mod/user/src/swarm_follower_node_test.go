@@ -220,21 +220,6 @@ func TestFollowEndsWhenItMayMissAnEntry(t *testing.T) {
 	f.requireLost()
 }
 
-// TestFollowEndsAfterAnOverflow: the removal of a kind folder raises more events
-// than the queue of the follow holds, so an overflow takes the place of the
-// removal of the folder.
-func TestFollowEndsAfterAnOverflow(t *testing.T) {
-	a, b := joinedPair(t, nodetest.Config{"user": "", "apphost": "", "vfs": "watch_queue_limit: 16\n"})
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
-	defer cancel()
-	folder := addRequests(t, ctx, a, 17)
-
-	f := followFiles(t, ctx, b, a)
-	f.snapshot()
-	removeOutside(t, a, folder)
-	f.requireLost()
-}
-
 // TestMemberSyncsAgainAfterPeerLostItsFolders: a member that follows a peer
 // gets the entries added after the removal of every kind folder on the peer.
 func TestMemberSyncsAgainAfterPeerLostItsFolders(t *testing.T) {

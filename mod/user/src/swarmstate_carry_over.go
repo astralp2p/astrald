@@ -1,8 +1,9 @@
 package user
 
 import (
-	"fmt"
+	"errors"
 	"slices"
+	"sync/atomic"
 
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/api/vfs"
@@ -27,84 +28,115 @@ func (mod *Module) oldSwarmFiles() swarmFiles {
 	return files
 }
 
-// carryOverSwarmFiles creates the VFS of the set and copies to it each entry
-// file of oldSwarmStateDir that it lacks.
+// openSwarmState creates the VFS of the set, and the store of the set in it.
 //
-// why at every start: a copy that was cut off goes on, and entries an older
-// version of the node added since are copied too.
-// why the old files stay: the older version still finds its set.
-func (mod *Module) carryOverSwarmFiles(ctx *astral.Context) error {
+// why the error is only logged: an error here stops the node, and each op of
+// the node on the VFS tries to create it again.
+func (mod *Module) openSwarmState() {
 	if err := mod.VFS.CreateVFS(mod.node.Identity(), user.SwarmStateVFS); err != nil {
-		return fmt.Errorf("create the vfs of the swarm state: %w", err)
+		mod.log.Error("create the vfs of the swarm state: %v", err)
 	}
 
-	from, to := mod.oldSwarmFiles(), mod.newSwarmFiles()
-	missing, err := missingEntries(ctx, from, to)
-	if err != nil {
-		return err
+	files := &carriedSwarmFiles{
+		swarmFiles: mod.newSwarmFiles(),
+		old:        mod.oldSwarmFiles(),
+		has:        func(id *astral.ObjectID) bool { return mod.swarmState.Has(id) },
 	}
-	for _, name := range missing {
-		if err := mod.copySwarmFile(ctx, from, to, name); err != nil {
-			return fmt.Errorf("carry over %v: %w", name, err)
+	mod.watchSwarmFiles = files.Watch
+	mod.swarmState = mod.newSwarmState(files)
+	// why: a rescan that takes an entry from an old file changes no file of the
+	// set, so no event brings the rescan that writes its file.
+	mod.swarmState.OnAdded(func(*astral.ObjectID, astral.Object) {
+		if !files.done.Load() {
+			mod.swarmChanged(mod.node.Identity())
 		}
-	}
-	if len(missing) > 0 {
-		mod.log.Log("carried over %v swarm state files to the vfs %v", len(missing), user.SwarmStateVFS)
-	}
-	return nil
+	})
 }
 
-// copySwarmFile copies the named file. A file it cannot read, or longer than any
-// entry, is left out.
+// carriedSwarmFiles is swarmstate.Files over the files of the set and, for the
+// entries the set lacks, the old files. So a load reads both, and the next
+// rescan writes the file of each entry it took from an old one, as it writes
+// back any entry without a file (swarmstate.Store.Rescan). The old files stay.
 //
-// why an unreadable file is no error: its content may be gone for good, and the
-// node must start. It is tried again at the next start.
-// note: the copy is not trusted; Load checks it as any other file.
-func (mod *Module) copySwarmFile(ctx *astral.Context, from, to swarmFiles, name string) error {
-	data, err := from.Read(ctx, name)
+// why no copy before the load: a node without room for the copies, or with an
+// old file it cannot read yet, still loads every other entry, and the rescan
+// repeats what failed.
+// note: an old file is not trusted; the store checks it as any other.
+type carriedSwarmFiles struct {
+	swarmFiles
+	old swarmFiles
+	// has reports whether the set holds the entry with the ID.
+	has func(id *astral.ObjectID) bool
+	// done is set once the VFS of the set holds every old entry file; the old
+	// files are not read again until the next start.
+	done atomic.Bool
+}
+
+var _ swarmstate.Files = (*carriedSwarmFiles)(nil)
+
+// List returns the names of the files of the set, and of the old entry files
+// whose entry the set lacks.
+func (f *carriedSwarmFiles) List(ctx *astral.Context) ([]string, error) {
+	names, err := f.swarmFiles.List(ctx)
 	switch {
-	case ctx.Err() != nil:
-		return ctx.Err()
+	case errors.Is(err, vfs.ErrNoVFSesLeft):
+		// note: the VFS does not exist and cannot be created, so it holds no file.
 	case err != nil:
-		mod.log.Error("read the old swarm state file %v: %v", name, err)
-		return nil
-	case len(data) > swarmstate.MaxEntrySize:
-		return nil
+		return nil, err
 	}
-	_, err = to.Write(ctx, name, data)
-	return err
-}
+	if f.done.Load() {
+		return names, nil
+	}
 
-// missingEntries returns the names of the entry files in from that to lacks, the
-// oldest file first.
-//
-// why the oldest first: a follower reads the files in the order they were
-// written, and the anchor of an entry was written before the entry.
-func missingEntries(ctx *astral.Context, from, to swarmFiles) ([]string, error) {
-	held := map[string]bool{}
-	err := to.each(ctx, func(kind string, file *vfs.Entry) {
-		if ref := entryRef(kind, string(file.Name), &file.ID); ref != nil {
-			held[ref.Path()] = true
-		}
-	})
+	left, err := f.leftBehind(ctx, names)
 	if err != nil {
 		return nil, err
 	}
-
-	var missing []entryFile
-	err = from.each(ctx, func(kind string, file *vfs.Entry) {
-		if ref := entryRef(kind, string(file.Name), &file.ID); ref != nil && !held[ref.Path()] {
-			missing = append(missing, entryFile{ref: ref, written: file.ModTime})
+	f.done.Store(len(left) == 0)
+	for _, ref := range left {
+		if !f.has(ref.ID) {
+			names = append(names, string(ref.Kind)+"/"+ref.ID.String())
 		}
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	slices.SortStableFunc(missing, compareWritten)
-	names := make([]string, len(missing))
-	for i, e := range missing {
-		names[i] = string(e.ref.Kind) + "/" + e.ref.ID.String()
 	}
 	return names, nil
+}
+
+// leftBehind returns the refs of the old entry files that are not in names.
+//
+// why a file in place of a folder is no error: the user may keep other files in
+// the default VFS, and one at that path holds no entry.
+func (f *carriedSwarmFiles) leftBehind(ctx *astral.Context, names []string) ([]*user.SwarmStateRef, error) {
+	held := make(map[string]bool, len(names))
+	for _, name := range names {
+		held[name] = true
+	}
+
+	var left []*user.SwarmStateRef
+	for _, kind := range f.old.kinds {
+		// why one kind at a time: a file in place of one kind folder must not hide
+		// the entries of the others.
+		old := f.old
+		old.kinds = []string{kind}
+		err := old.each(ctx, func(kind string, file *vfs.Entry) {
+			ref := entryRef(kind, string(file.Name), &file.ID)
+			if ref != nil && !held[kind+"/"+string(file.Name)] {
+				left = append(left, ref)
+			}
+		})
+		if err != nil && !errors.Is(err, vfs.ErrNotAFolder) {
+			return nil, err
+		}
+	}
+	return left, nil
+}
+
+// Read returns the content of the named file of the set, or of the old file when
+// the set has none.
+func (f *carriedSwarmFiles) Read(ctx *astral.Context, name string) ([]byte, error) {
+	data, err := f.swarmFiles.Read(ctx, name)
+	missing := []error{vfs.ErrNotFound, vfs.ErrNoVFSesLeft}
+	if slices.ContainsFunc(missing, func(target error) bool { return errors.Is(err, target) }) {
+		return f.old.Read(ctx, name)
+	}
+	return data, err
 }

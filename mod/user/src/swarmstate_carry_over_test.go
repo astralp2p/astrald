@@ -1,80 +1,61 @@
 package user
 
 import (
-	"bytes"
-	"errors"
 	"slices"
 	"testing"
 
-	userapi "github.com/astralp2p/astral-go/api/user"
-	vfsapi "github.com/astralp2p/astral-go/api/vfs"
+	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/log"
-	objectsmod "github.com/astralp2p/astrald/mod/objects"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
-	vfsmod "github.com/astralp2p/astrald/mod/vfs"
 )
 
-// createdVFSes is a vfs module that records the VFSes it creates, or fails with
-// err.
-type createdVFSes struct {
-	vfsmod.Module
-	names []string
-	err   error
-}
-
-func (m *createdVFSes) CreateVFS(_ *astral.Identity, name string) error {
-	if m.err == nil {
-		m.names = append(m.names, name)
-	}
-	return m.err
-}
-
-// oldFolderRig is a module over the VFSes of a fakeVFS, whose default VFS may hold a
-// set in the old folder.
+// oldFolderRig is a store over a fakeVFS whose default VFS holds a set in the old
+// folder.
 type oldFolderRig struct {
-	t    *testing.T
-	mod  *Module
-	vfs  *fakeVFS
-	made *createdVFSes
-	kind string
+	t     *testing.T
+	ctx   *astral.Context
+	vfs   *fakeVFS
+	files *carriedSwarmFiles
+	store *swarmstate.Store
 }
 
 func newOldFolderRig(t *testing.T) *oldFolderRig {
 	t.Helper()
-	r := &oldFolderRig{t: t, vfs: newFakeVFS(t, 100), made: &createdVFSes{}, kind: swarmstate.UserKinds().Names()[0]}
-	r.mod = &Module{node: r.vfs, log: log.New(nil), Deps: Deps{Objects: localObjects{vfs: r.vfs}, VFS: r.made}}
-	r.mod.kinds = r.mod.newSwarmKinds(nil)
+	r := &oldFolderRig{t: t, ctx: astral.NewContext(nil), vfs: newFakeVFS(t, 100)}
+	r.restart()
 	return r
 }
 
-// localObjects is an objects module with the local repository of vfs only.
-type localObjects struct {
-	objectsmod.Module
-	vfs *fakeVFS
+// restart starts anew with the files as they are.
+func (r *oldFolderRig) restart() {
+	kinds := swarmstate.UserKinds()
+	files := setFiles(r.vfs, kinds.Names()...)
+	old := files
+	old.vfs, old.dir = "default", oldSwarmStateDir
+	r.files = &carriedSwarmFiles{swarmFiles: files, old: old, has: func(id *astral.ObjectID) bool { return r.store.Has(id) }}
+	accept := func(swarmstate.View, astral.Object) swarmstate.Verdict { return swarmstate.Accept }
+	r.store = swarmstate.New(r.files, kinds, func(astral.Object) error { return nil }, accept)
 }
 
-func (o localObjects) GetRepository(name string) objectsmod.Repository {
-	return o.vfs.GetRepository(name)
-}
-
-// put writes content to the old folder under its ID, and returns its name.
-func (r *oldFolderRig) put(content []byte) string {
+// putOld writes a ban to the old folder and returns its ID and file name.
+func (r *oldFolderRig) putOld() (*astral.ObjectID, string) {
 	r.t.Helper()
-	id, err := astral.Resolve(bytes.NewReader(content))
+	ban := sampleSignedValid(astral.GenerateIdentity(), astral.GenerateIdentity())
+	id := mustID(r.t, ban)
+	data, err := astral.EncodeBytes(ban, astral.Canonical())
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	name := r.kind + "/" + id.String()
-	r.vfs.files.Set("default:/swarmstate/"+name, content)
-	return name
+	name := swarmstate.Name(*id, ban)
+	r.vfs.files.Set("default:"+oldSwarmStateDir+"/"+name, data)
+	return id, name
 }
 
-// requireSet requires the VFS of the set to hold the files named want and no
+// requireCopies requires the VFS of the set to hold the files named want, no
 // others.
-func (r *oldFolderRig) requireSet(want ...string) {
+func (r *oldFolderRig) requireCopies(want ...string) {
 	r.t.Helper()
-	got, err := r.mod.newSwarmFiles().List(astral.NewContext(nil))
+	got, err := r.files.swarmFiles.List(r.ctx)
 	slices.Sort(got)
 	slices.Sort(want)
 	if err != nil || !slices.Equal(got, want) {
@@ -82,95 +63,95 @@ func (r *oldFolderRig) requireSet(want ...string) {
 	}
 }
 
-// TestCarryOverCopiesTheOldFolder: the first start creates the VFS of the set
-// and copies each entry file; the old files stay, and a second start writes
-// nothing.
-func TestCarryOverCopiesTheOldFolder(t *testing.T) {
-	r := newOldFolderRig(t)
-	want := []string{r.put([]byte("one")), r.put([]byte("two"))}
-	for range 2 {
-		if err := r.mod.carryOverSwarmFiles(astral.NewContext(nil)); err != nil {
-			t.Fatal(err)
-		}
-		r.requireSet(want...)
-		if n := r.vfs.files.Len(); n != 4 {
-			t.Fatalf("the node holds %v files; want the 2 old and the 2 new ones", n)
-		}
-	}
-	if !slices.Equal(r.made.names, []string{userapi.SwarmStateVFS, userapi.SwarmStateVFS}) {
-		t.Errorf("created %v; want %v at each start", r.made.names, userapi.SwarmStateVFS)
+func (r *oldFolderRig) load() {
+	r.t.Helper()
+	if err := r.store.Load(r.ctx); err != nil {
+		r.t.Fatalf("Load: %v", err)
 	}
 }
 
-// TestCarryOverLeavesOutWhatIsNoEntry: a file whose name is not the ID of its
-// content and a file longer than any entry are not copied, and stop nothing.
-func TestCarryOverLeavesOutWhatIsNoEntry(t *testing.T) {
-	r := newOldFolderRig(t)
-	r.put(make([]byte, swarmstate.MaxEntrySize+1))
-	want := r.put([]byte("entry"))
-	r.vfs.files.Set("default:/swarmstate/"+r.kind+"/note", []byte("note"))
-	r.vfs.files.Set("default:/swarmstate/flat", []byte("flat"))
-
-	if err := r.mod.carryOverSwarmFiles(astral.NewContext(nil)); err != nil {
-		t.Fatal(err)
+func (r *oldFolderRig) rescan() {
+	r.t.Helper()
+	if err := r.store.Rescan(r.ctx); err != nil {
+		r.t.Fatalf("Rescan: %v", err)
 	}
-	r.requireSet(want)
 }
 
-// TestCarryOverGoesOnAfterAFailure: a copy that runs out of room fails, and the
-// next one copies the rest.
-func TestCarryOverGoesOnAfterAFailure(t *testing.T) {
+// TestOldEntriesLoadThenGetTheirFiles: a load holds the old entries, the rescan
+// writes their files, and a file that is no entry is left out. The old files
+// stay, and are not listed once every one has its copy.
+func TestOldEntriesLoadThenGetTheirFiles(t *testing.T) {
 	r := newOldFolderRig(t)
-	want := []string{r.put([]byte("one")), r.put([]byte("two")), r.put([]byte("three"))}
-	r.vfs.maxFiles = 4 // the 3 old files and 1 copy
-
-	if err := r.mod.carryOverSwarmFiles(astral.NewContext(nil)); !errors.Is(err, swarmstate.ErrFull) {
-		t.Fatalf("a copy without room = %v; want %v", err, swarmstate.ErrFull)
+	id1, name1 := r.putOld()
+	id2, name2 := r.putOld()
+	r.vfs.files.Set("default:/swarmstate/"+(&user.SignedExpulsion{}).ObjectType()+"/note", []byte("note"))
+	r.load()
+	if !r.store.Has(id1) || !r.store.Has(id2) {
+		t.Fatal("the loaded set lacks an old entry")
 	}
-	if n := r.vfs.files.Len(); n != 4 {
-		t.Fatalf("the node holds %v files; want 1 copy", n)
+
+	r.rescan()
+	r.requireCopies(name1, name2)
+	if n := r.vfs.files.Len(); n != 5 {
+		t.Errorf("the node holds %v files; want the 3 old files and 2 copies", n)
+	}
+
+	r.rescan()
+	late, _ := r.putOld()
+	r.rescan()
+	if r.store.Has(late) {
+		t.Error("the old folder is still read after every entry has its copy")
+	}
+	r.restart()
+	r.load()
+	if !r.store.Has(late) {
+		t.Error("the next start lacks the entry added to the old folder since")
+	}
+}
+
+// TestOldEntryUnreadableAtTheStartIsHeldOnceReadable: the start goes on without
+// it, and each rescan fails, so its caller runs it again, until the file reads.
+func TestOldEntryUnreadableAtTheStartIsHeldOnceReadable(t *testing.T) {
+	r := newOldFolderRig(t)
+	id, name := r.putOld()
+	r.vfs.unreadable = true
+	r.load()
+	if err := r.store.Rescan(r.ctx); err == nil || r.store.Has(id) {
+		t.Fatalf("Rescan with an unreadable old file = %v; want an error", err)
+	}
+
+	r.vfs.unreadable = false
+	r.rescan()
+	if !r.store.Has(id) {
+		t.Fatal("the set lacks the entry once its old file can be read")
+	}
+	r.rescan()
+	r.requireCopies(name)
+}
+
+// TestOldEntriesLoadWithoutRoomForTheirFiles: a node with no room for the copies,
+// or for the VFS itself, holds the old entries, and gets the files once there is
+// room, also after a start that was cut off between two copies.
+func TestOldEntriesLoadWithoutRoomForTheirFiles(t *testing.T) {
+	r := newOldFolderRig(t)
+	id1, name1 := r.putOld()
+	id2, name2 := r.putOld()
+	r.vfs.noRoomFor, r.vfs.maxFiles = user.SwarmStateVFS, 3
+	for _, step := range []string{"no room for the vfs", "room for one copy"} {
+		r.restart()
+		r.load()
+		if !r.store.Has(id1) || !r.store.Has(id2) {
+			t.Fatalf("%v: the loaded set lacks an old entry", step)
+		}
+		if err := r.store.Rescan(r.ctx); err == nil {
+			t.Fatalf("%v: Rescan reports no error, so nothing runs it again", step)
+		}
+		r.vfs.noRoomFor = ""
 	}
 
 	r.vfs.maxFiles = 100
-	if err := r.mod.carryOverSwarmFiles(astral.NewContext(nil)); err != nil {
-		t.Fatal(err)
-	}
-	r.requireSet(want...)
-}
-
-// TestFailedCarryOverIsRetriedBeforeTheLoad: a start whose VFS cannot be created
-// waits and tries again, and until then every peer reads as banned.
-func TestFailedCarryOverIsRetriedBeforeTheLoad(t *testing.T) {
-	f := newStoreFixture(t, true)
-	clock := newStepClock()
-	f.mod.after = clock.after
-	f.mod.bans.Store(nil)
-	banned, other := astral.GenerateIdentity(), astral.GenerateIdentity()
-	failed := false
-	f.mod.prepareSwarmFiles = func(*astral.Context) error {
-		if !failed {
-			failed = true
-			return vfsapi.ErrNoVFSesLeft
-		}
-		f.files.put(t, sampleSignedValid(f.userID, banned))
-		return nil
-	}
-
-	loaded := make(chan struct{})
-	go func() {
-		defer close(loaded)
-		f.mod.loadSwarmState()
-	}()
-	if d := clock.wait(t); d != swarmRetryFirst {
-		t.Fatalf("waited %v before the retry; want %v", d, swarmRetryFirst)
-	}
-	if !f.mod.isBanned(other) {
-		t.Error("before the retry: want every peer banned, as the bans are unknown")
-	}
-
-	clock.step(t)
-	requireDone(t, loaded)
-	if !f.mod.isBanned(banned) || f.mod.isBanned(other) {
-		t.Error("after the retry: want the carried ban held, and it alone")
-	}
+	r.restart()
+	r.load()
+	r.rescan()
+	r.requireCopies(name1, name2)
 }
