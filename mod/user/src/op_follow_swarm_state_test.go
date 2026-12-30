@@ -382,15 +382,20 @@ func (a *readyGatedAuth) Authorize(*astral.Context, authapi.Authorizable) bool {
 	}
 }
 
-// TestSyncOpsWaitForReady: user.follow_swarm_state answers nothing before the
-// module is ready, then authorizes the caller as the ready module does and
-// serves the set; a context that ends first ends the wait, with nothing
+// TestSyncOpsWaitForReady: user.follow_swarm_state and
+// user.read_swarm_state_entry answer nothing before the module is ready, then
+// authorize the caller as the ready module does and serve the set; a context that ends first ends the wait, with nothing
 // answered.
 func TestSyncOpsWaitForReady(t *testing.T) {
 	caller := astral.GenerateIdentity()
 	followOp := func(mod *Module) func(*astral.Context, *routing.IncomingQuery) error {
 		return func(ctx *astral.Context, q *routing.IncomingQuery) error {
 			return mod.OpFollowSwarmState(ctx, q, opFollowSwarmStateArgs{})
+		}
+	}
+	readOp := func(mod *Module, id *astral.ObjectID) func(*astral.Context, *routing.IncomingQuery) error {
+		return func(ctx *astral.Context, q *routing.IncomingQuery) error {
+			return mod.OpReadSwarmStateEntry(ctx, q, opReadSwarmStateEntryArgs{ID: id})
 		}
 	}
 	// notReady returns a follow fixture with one entry, its ID, and a module
@@ -421,10 +426,24 @@ func TestSyncOpsWaitForReady(t *testing.T) {
 		}
 	})
 
+	t.Run("read", func(t *testing.T) {
+		f, id := notReady(t)
+		op := startOp(t, query.New(caller, f.nodeID, user.OpReadSwarmStateEntry, nil), astral.OriginNetwork, readOp(f.mod, id))
+		op.requireWaiting(t, 200*time.Millisecond)
+
+		close(f.mod.ready)
+		objs, err := op.answered(t, 10*time.Second)
+		if err != nil || len(objs) != 1 {
+			t.Fatalf("the op returned %v after it answered %v; want the entry", err, objs)
+		}
+		requireEntry(t, objs[0], id)
+	})
+
 	t.Run("cancelled", func(t *testing.T) {
-		f, _ := notReady(t)
+		f, id := notReady(t)
 		for name, run := range map[string]func(*astral.Context, *routing.IncomingQuery) error{
 			"follow": followOp(f.mod),
+			"read":   readOp(f.mod, id),
 		} {
 			op := startOp(t, query.New(caller, f.nodeID, name, nil), astral.OriginNetwork, run)
 			op.requireWaiting(t, 100*time.Millisecond)

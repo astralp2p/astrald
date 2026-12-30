@@ -1,10 +1,8 @@
 package user
 
 import (
-	"bytes"
 	"errors"
 	"io"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -858,42 +856,24 @@ func TestPullerSizeCapIsTheStoreCap(t *testing.T) {
 	}
 }
 
-// TestDecodeEntry: the bytes of an entry decode when their ObjectID is the ID
-// of the ref; other bytes, and bytes past the entry, are no entry, and bytes
-// of a type with no blueprint are rejected.
-func TestDecodeEntry(t *testing.T) {
-	entry := astral.NewString8("entry")
-	data, err := astral.EncodeBytes(entry, astral.Canonical())
-	if err != nil {
-		t.Fatal(err)
+// TestCheckEntry: an answer is the entry when its ObjectID is the ID of the
+// ref; another object is no entry, and an entry of a type with no blueprint is
+// rejected.
+func TestCheckEntry(t *testing.T) {
+	entry, unknown := astral.NewString8("entry"), astral.NewUnparsedObject("test.no_blueprint", []byte{1})
+	refTo := func(obj astral.Object) *user.SwarmStateRef {
+		return &user.SwarmStateRef{ID: mustID(t, obj), Kind: astral.String8(obj.ObjectType())}
 	}
-	refFor := func(b []byte) *user.SwarmStateRef {
-		id, err := astral.Resolve(bytes.NewReader(b))
-		if err != nil {
-			t.Fatal(err)
+
+	if got, err := checkEntry(refTo(entry), entry); err != nil || got != astral.Object(entry) {
+		t.Errorf("check the entry = %v, %v; want the entry", got, err)
+	}
+	for _, other := range []astral.Object{astral.NewString8("other"), unknown} {
+		if got, err := checkEntry(refTo(entry), other); got != nil || err == nil || errors.Is(err, swarmsync.ErrRejected) {
+			t.Errorf("check %v under another ID = %v, %v; want an error that is no rejection", other, got, err)
 		}
-		return &user.SwarmStateRef{ID: id, Kind: astral.String8(entry.ObjectType())}
 	}
-
-	if obj, err := decodeEntry(refFor(data), data); err != nil || !mustID(t, obj).IsEqual(refFor(data).ID) {
-		t.Fatalf("decode the entry = %v, %v; want the entry", obj, err)
-	}
-
-	other := refFor([]byte("other"))
-	if _, err := decodeEntry(other, data); err == nil || errors.Is(err, swarmsync.ErrRejected) {
-		t.Errorf("decode bytes under another ID = %v; want an error that is no rejection", err)
-	}
-
-	padded := append(slices.Clone(data), 0)
-	if _, err := decodeEntry(refFor(padded), padded); err == nil || errors.Is(err, swarmsync.ErrRejected) {
-		t.Errorf("decode bytes past the entry = %v; want an error that is no rejection", err)
-	}
-
-	unknown, err := astral.EncodeBytes(astral.NewUnparsedObject("test.no_blueprint", []byte{1}), astral.Canonical())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := decodeEntry(refFor(unknown), unknown); !errors.Is(err, swarmsync.ErrRejected) {
-		t.Errorf("decode a type with no blueprint = %v; want %v", err, swarmsync.ErrRejected)
+	if got, err := checkEntry(refTo(unknown), unknown); got != nil || !errors.Is(err, swarmsync.ErrRejected) {
+		t.Errorf("check a type with no blueprint = %v, %v; want %v", got, err, swarmsync.ErrRejected)
 	}
 }

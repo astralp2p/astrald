@@ -1,14 +1,13 @@
 package user
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
-	vfsClient "github.com/astralp2p/astral-go/api/vfs/client"
+	userClient "github.com/astralp2p/astral-go/api/user/client"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/core"
@@ -176,9 +175,9 @@ func (mod *Module) shouldFollow(peer *astral.Identity) bool {
 // after the peer refused the last refusals follows.
 //
 // why a refusal by a node that is not a member reopens maxSwarmRefusals-1 times:
-// a member this node does not know yet refuses until its set is loaded. A linked
-// node of another swarm refuses every time; the next link-up or member join asks
-// it again.
+// a member this node does not know yet refuses until it learns the membership of
+// this node. A linked node of another swarm refuses every time; the next link-up
+// or member join asks it again.
 // why a member's refusal reopens: a member refuses until it learns the
 // membership of this node, which no event here reports.
 // why a rejected query reopens: the router rejects with a code for a next hop
@@ -218,7 +217,7 @@ func (mod *Module) forgetUnlinkedPeer(peer *astral.Identity) {
 }
 
 // newSwarmPuller returns the Puller that copies the entries of peers into
-// store, over vfs.watch, vfs.ls and vfs.read.
+// store, over user.follow_swarm_state and user.read_swarm_state_entry.
 func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 	return &swarmsync.Puller{
 		Has: store.Has,
@@ -226,13 +225,11 @@ func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 			_, err := store.Add(ctx, obj)
 			return pullError(err)
 		},
-		Head: store.Head,
-		Follow: func(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
-			return mod.newSwarmFollower(peer).Follow(ctx)
-		},
-		Read:  mod.readSwarmEntry,
-		Now:   mod.now,
-		After: mod.after,
+		Head:   store.Head,
+		Follow: mod.followSwarmState,
+		Read:   mod.readSwarmEntry,
+		Now:    mod.now,
+		After:  mod.after,
 	}
 }
 
@@ -247,34 +244,36 @@ func pullError(err error) error {
 	return err
 }
 
-// readSwarmEntry reads the entry ref names from peer with vfs.read, as this
-// node.
+// followSwarmState follows the SwarmState of peer (user.follow_swarm_state) as
+// this node.
+// note: the context identity must be the node too, or the link relays for the
+// caller (core/router_adapter.go).
+func (mod *Module) followSwarmState(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
+	self := mod.node.Identity()
+	return userClient.New(peer, core.NewClientAs(mod.node, self)).FollowSwarmState(ctx.WithIdentity(self), true)
+}
+
+// readSwarmEntry reads the entry ref names from peer
+// (user.read_swarm_state_entry) as this node.
 func (mod *Module) readSwarmEntry(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 	self := mod.node.Identity()
-	client := vfsClient.New(peer, core.NewClientAs(mod.node, self)).WithName(user.SwarmStateVFS)
-	data, err := client.Read(ctx.WithIdentity(self), peer, ref.Path(), 0, swarmsync.MaxSize)
+	entry, err := userClient.New(peer, core.NewClientAs(mod.node, self)).ReadSwarmStateEntry(ctx.WithIdentity(self), ref.ID)
 	if err != nil {
 		return nil, err
 	}
-	return decodeEntry(ref, data)
+	return checkEntry(ref, entry)
 }
 
-// decodeEntry decodes the file of the entry ref names. Bytes that are not
-// exactly the entry ref.ID names are an error; bytes no blueprint decodes wrap
-// swarmsync.ErrRejected.
-// why the ID first: other bytes under an ID must not get that ID rejected.
-func decodeEntry(ref *user.SwarmStateRef, data []byte) (astral.Object, error) {
-	id, err := astral.Resolve(bytes.NewReader(data))
+// checkEntry returns entry when it is the one ref names. An entry of a type
+// with no blueprint wraps swarmsync.ErrRejected.
+// why the ID first: another object under an ID must not get that ID rejected.
+func checkEntry(ref *user.SwarmStateRef, entry astral.Object) (astral.Object, error) {
+	id, err := astral.ResolveObjectID(entry)
 	if err != nil || !id.IsEqual(ref.ID) {
-		return nil, fmt.Errorf("%v holds %v, not the entry", ref.Path(), id)
+		return nil, fmt.Errorf("the peer answered %v, not the entry %v", id, ref.ID)
 	}
-
-	obj, n, err := astral.Decode(bytes.NewReader(data), astral.Canonical())
-	switch {
-	case err != nil:
-		return nil, fmt.Errorf("%w: %w", swarmsync.ErrRejected, err)
-	case n != int64(len(data)):
-		return nil, fmt.Errorf("%v holds %v bytes past the entry", ref.Path(), int64(len(data))-n)
+	if _, ok := entry.(*astral.UnparsedObject); ok {
+		return nil, fmt.Errorf("%w: %w: %v", swarmsync.ErrRejected, astral.ErrBlueprintNotFound, entry.ObjectType())
 	}
-	return obj, nil
+	return entry, nil
 }
