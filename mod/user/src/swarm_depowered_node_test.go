@@ -21,14 +21,16 @@ import (
 // TestDepoweredEntryStaysInSetAndIsNotActedOn: Privileged member x answers a
 // request of Member host b with its Approval, its proposal of the link x → b
 // and its signature as the issuer. The three reach b, and the user's
-// Expulsion of x reaches b before the request does. Every set then holds the
+// Expulsion of x reaches b before the request does. The Approval enters after
+// the request, on which it rests. Every set then holds the
 // whole batch of x, and b signs neither the proposal of x nor builds a
 // contract from it, while it builds the contract of the Privileged node a,
 // which the user asks to approve the same request. With no expulsion, b signs
 // the proposal of x and the contract is built.
 //
-// why the request last: b reads its proposals when the request arrives, so
-// the Expulsion and the batch of x are in its set before b may sign.
+// why the request after the proposal: b reads its proposals when the request
+// arrives, so the Expulsion and the proposal and signature of x are in its set
+// before b may sign.
 // why a contract of a as the end: b reads the proposal of x in the passes the
 // request starts, and the proposal of a follows the request, so once the
 // contract of a is in both sets, every pass that could sign for x has run.
@@ -51,10 +53,11 @@ func TestDepoweredEntryStaysInSetAndIsNotActedOn(t *testing.T) {
 			r := user.NewContractRequest(b.Identity(), astral.GenerateIdentity(), []*authapi.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}})
 			request := &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)}
 			batch, body := batchOf(t, xKey, request)
-			for _, e := range batch {
+			for _, e := range batch[1:] {
 				addEntry(t, ctx, storeB, e)
 			}
 			addEntry(t, ctx, storeB, request)
+			addEntry(t, ctx, storeB, batch[0])
 
 			requestID := resolveID(t, request)
 			answerAsUser(t, a, requestID)

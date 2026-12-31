@@ -18,8 +18,7 @@ type opFollowSwarmstateArgs struct {
 // OpFollowSwarmstate authorizes the caller under SeeSwarm, then streams a
 // user.SwarmStateRef for each SwarmState entry, terminated by EOS. A hosted
 // app, which SeeSwarm refuses for the whole swarm, gets only the entries it
-// may see, each authorized with its ID, and EOS when it may see none; an
-// answer that entered before its request follows the request (appStream).
+// may see, each authorized with its ID, and EOS when it may see none.
 // With follow, the ref of each entry added later follows the EOS until the
 // caller closes the stream.
 //
@@ -56,21 +55,15 @@ func (mod *Module) OpFollowSwarmstate(ctx *astral.Context, q *routing.IncomingQu
 		cancel()
 	}()
 
-	app := &appStream{mod: mod, caller: q.Caller(), waiting: map[astral.ObjectID][]*astral.ObjectID{}}
 	for id := range mod.swarmState.Scan(ctx, args.Follow) {
-		ids := []*astral.ObjectID{id}
-		if id != nil && !whole {
-			ids = app.visible(ctx, id)
+		switch {
+		case id == nil:
+			err = ch.Send(&astral.EOS{})
+		case whole || mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Check: auth.NewCheck(q.Caller()), EntryID: id}):
+			err = ch.Send(refOf(mod.swarmState, id))
 		}
-		for _, id := range ids {
-			if id == nil {
-				err = ch.Send(&astral.EOS{})
-			} else {
-				err = ch.Send(refOf(mod.swarmState, id))
-			}
-			if err != nil {
-				return err
-			}
+		if err != nil {
+			return err
 		}
 	}
 
@@ -80,63 +73,6 @@ func (mod *Module) OpFollowSwarmstate(ctx *astral.Context, q *routing.IncomingQu
 		return err
 	}
 	return ch.Send(&astral.EOS{})
-}
-
-// appStream is the follow stream of a hosted app, which SeeSwarm authorizes
-// one entry at a time.
-type appStream struct {
-	mod    *Module
-	caller *astral.Identity
-	// waiting holds, by the ID of the request they name, the answers refused
-	// while the set lacked that request.
-	waiting map[astral.ObjectID][]*astral.ObjectID
-}
-
-// visible returns the IDs to stream for the entry id: id when the caller may
-// see it, then each answer waiting on id that the caller may see now.
-//
-// why waiting: an answer enters on its issuer's membership, so it can enter
-// before the request it names, and the app may see it only once the request
-// is in. The request's ID comes later in the stream, so the answer is
-// authorized again then.
-// why Has before Authorize: a request the set lacks at the check is in no
-// snapshot taken before it, so its ID still comes later in the stream.
-func (s *appStream) visible(ctx *astral.Context, id *astral.ObjectID) (ids []*astral.ObjectID) {
-	req := answeredRequest(s.mod.swarmState, id)
-	early := req != nil && !s.mod.swarmState.Has(req)
-	if s.allowed(ctx, id) {
-		ids = append(ids, id)
-	} else if early {
-		s.waiting[*req] = append(s.waiting[*req], id)
-	}
-	for _, answer := range s.waiting[*id] {
-		if s.allowed(ctx, answer) {
-			ids = append(ids, answer)
-		}
-	}
-	delete(s.waiting, *id)
-	return ids
-}
-
-func (s *appStream) allowed(ctx *astral.Context, id *astral.ObjectID) bool {
-	return s.mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Check: auth.NewCheck(s.caller), EntryID: id})
-}
-
-// answeredRequest returns the RequestID of the entry id when it is an
-// Approval or a Decline, and nil otherwise.
-func answeredRequest(set swarmstate.View, id *astral.ObjectID) *astral.ObjectID {
-	obj, _ := set.Get(id)
-	switch e := obj.(type) {
-	case *user.SignedApproval:
-		if !e.IsNil() {
-			return e.RequestID
-		}
-	case *user.SignedDecline:
-		if !e.IsNil() {
-			return e.RequestID
-		}
-	}
-	return nil
 }
 
 // refOf returns the ref of the entry id, which set holds.

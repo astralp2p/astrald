@@ -11,8 +11,8 @@ import (
 
 // AdmitAnchored returns the Admit of the swarm of swarmUser over the kind
 // table kinds. It accepts an entry once the set holds its anchor, the user or
-// a member the rule of the entry's kind names, or the proposal a signature
-// signs. verify checks the signature of a ContractSignature, the one
+// a member the rule of the entry's kind names, the proposal a signature signs,
+// or the request an answer names. verify checks the signature of a ContractSignature, the one
 // signature that only the set can check.
 //
 // note: admission never reads the clock, expulsions or who may answer;
@@ -32,7 +32,7 @@ func AdmitAnchored(kinds Kinds, swarmUser *astral.Identity, verify VerifySig) Ad
 		case *user.SignedExpulsion:
 			return admitExpulsion(swarmUser, e)
 		case *user.SignedApproval, *user.SignedDecline:
-			return admitAnswer(set, swarmUser, obj)
+			return admitAnswer(set, kinds, swarmUser, obj)
 		case *user.SignedContractProposal:
 			return admitProposal(set, swarmUser, e)
 		case *user.ContractSignature:
