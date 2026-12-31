@@ -62,8 +62,7 @@ func Register(ctx *astral.Context, host provider.Node, name string) (*App, error
 // as that node. It returns the contract from the host to a that answers it,
 // which names the request.
 //
-// why the User: a Privileged node answers the request of a Member host only
-// when the User asks it to.
+// why the User: no node answers a contract request on its own.
 func (a *App) Request(ctx *astral.Context, user *astrald.Client) (*auth.SignedContract, error) {
 	link, err := provider.RequestContract(ctx, a.Client, user, "node", &auth.Clause{Type: astral.String8(readObject)})
 	if err != nil {

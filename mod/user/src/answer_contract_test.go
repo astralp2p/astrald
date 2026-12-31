@@ -120,17 +120,16 @@ func (f *walkFixture) fileRequest(t *testing.T, powers []string, req *userapi.Si
 	return req
 }
 
-// react runs the AnswerContract reactor of mod over its SwarmState once, adds
-// the entries it returns, and returns them.
-func react(t *testing.T, mod *Module) []astral.Object {
+// approveAsNode approves req as the node of f, adds the entries to its set, and returns them.
+func (f *walkFixture) approveAsNode(t *testing.T, req *userapi.SignedContractRequest) []astral.Object {
 	t.Helper()
 	ctx := astral.NewContext(nil)
-	out, err := usermod.ReactOn(mod.answerContract).React(ctx, swarmView{mod.swarmState, mod.Identity})
+	out, err := f.mod.AnswerAs(ctx, f.nodeID, mustID(t, req), true)
 	if err != nil {
-		t.Fatalf("react: %v", err)
+		t.Fatalf("approve as the node: %v", err)
 	}
 	for _, e := range out {
-		if _, err := mod.swarmState.Add(ctx, e); err != nil {
+		if _, err := f.mod.swarmState.Add(ctx, e); err != nil {
 			t.Fatalf("add %v: %v", e.ObjectType(), err)
 		}
 	}
@@ -226,12 +225,11 @@ func TestApproverWritesApprovalProposalSignatureTogether(t *testing.T) {
 	}
 }
 
-// TestNodeWithoutOwnClauseDoesNotAnswer: the reactor of a node that may not
-// pass on every clause of a request of a Privileged filer writes nothing, and
-// userapi.answer_request called by the user reports "no power" there: a
-// Privileged node that does not hold the clause, and a Member, which holds it
-// through its node clause on its own node alone. A Privileged node that holds
-// every clause answers on its own.
+// TestNodeWithoutOwnClauseDoesNotAnswer: userapi.answer_request called by the
+// user reports "no power" on a node that may not pass on every clause of a
+// request: a Privileged node that does not hold the clause, and a Member, which
+// holds it through its node clause on its own node alone. A Privileged node that
+// holds every clause answers.
 func TestNodeWithoutOwnClauseDoesNotAnswer(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -248,16 +246,12 @@ func TestNodeWithoutOwnClauseDoesNotAnswer(t *testing.T) {
 			req := f.file(t, managesSwarm, c.action)
 			before := answerIDs(f.mod.swarmState)
 
-			out := react(t, f.mod)
+			objs := f.answer(t, f.userID, mustID(t, req), "approve", "")
 
 			if c.answers {
-				requireBatch(t, out, req, f.key)
+				requireBatch(t, f.storedAfter(len(before)), req, f.key)
 				return
 			}
-			if len(out) != 0 {
-				t.Fatalf("the reactor wrote %v; want nothing", out)
-			}
-			objs := f.answer(t, f.userID, mustID(t, req), "approve", "")
 			requireRefusal(t, objs, usermod.ErrNoPower.Error())
 			f.requireUnchanged(t, before)
 		})
@@ -266,9 +260,8 @@ func TestNodeWithoutOwnClauseDoesNotAnswer(t *testing.T) {
 
 // TestNoNodeApprovesADiscoveryRequest: a Privileged node holds DiscoverService
 // by its manager role, which is no chain root, so it issues no clause of it:
-// its reactor writes nothing for a Privileged filer, and the user's approval
-// on it answers "no power" for a Member filer. A request for an unscoped
-// clause, which ValidateClause refuses, is answered by neither.
+// the user's approval on it answers "no power" for a Privileged and for a Member
+// filer, and for an unscoped clause, which ValidateClause refuses.
 func TestNoNodeApprovesADiscoveryRequest(t *testing.T) {
 	scoped := discoveryClause(t, "player", 0)
 	for _, c := range []struct {
@@ -286,18 +279,14 @@ func TestNoNodeApprovesADiscoveryRequest(t *testing.T) {
 			req := f.fileRequest(t, c.powers, clausesRequest(c.clause))
 			before := answerIDs(f.mod.swarmState)
 
-			if out := react(t, f.mod); len(out) != 0 {
-				t.Fatalf("the reactor wrote %v; want nothing", out)
-			}
 			requireRefusal(t, f.answer(t, f.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
 			f.requireUnchanged(t, before)
 		})
 	}
 }
 
-// TestOnlyTheUserApprovesAVFSWrite: a manager node writes nothing on its own
-// for a manager filer's request for a VFS write, and answers "no power" as
-// itself, though the user lent it a delegable write of the same VFS. The
+// TestOnlyTheUserApprovesAVFSWrite: a manager node answers "no power" as itself
+// for a manager filer's request for a VFS write, though the user lent it a delegable write of the same VFS. The
 // approval as the user writes the link from the user, for the requested VFS.
 func TestOnlyTheUserApprovesAVFSWrite(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
@@ -311,9 +300,6 @@ func TestOnlyTheUserApprovesAVFSWrite(t *testing.T) {
 	req := f.fileRequest(t, managesSwarm, clausesRequest(clause))
 	id, before := mustID(t, req), answerIDs(f.mod.swarmState)
 
-	if out := react(t, f.mod); len(out) != 0 {
-		t.Fatalf("the reactor wrote %v; want nothing", out)
-	}
 	requireRefusal(t, f.answerAs(t, f.userID, id, "approve", "node", ""), usermod.ErrNoPower.Error())
 	f.requireUnchanged(t, before)
 
@@ -355,30 +341,6 @@ func TestTheUserApprovesNoVFSWriteWithoutAVFS(t *testing.T) {
 	}
 }
 
-// TestAnswerContractWaitsForFiledAt: the reactor of a Privileged node that
-// holds the clause writes nothing and reports no error for a request of a
-// Privileged filer filed 200 ms ahead, and a pass after its FiledAt writes the
-// batch.
-//
-// why: a filer whose clock runs ahead files such a request, and AnswerAs
-// refuses it until its FiledAt.
-func TestAnswerContractWaitsForFiledAt(t *testing.T) {
-	f := newWalkFixture(t, managesSwarm)
-	req := clauseRequest(readObjectType)
-	filedAt := time.Now().Add(200 * time.Millisecond)
-	req.FiledAt, req.Timeout = astral.Time(filedAt), userapi.RequestDeadline(astral.Time(filedAt))
-	seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, managerRole)
-	if _, err := f.mod.swarmState.Add(nil, req); err != nil {
-		t.Fatalf("add the request: %v", err)
-	}
-
-	if out := react(t, f.mod); len(out) != 0 {
-		t.Fatalf("the reactor wrote %v before the FiledAt; want nothing", out)
-	}
-	time.Sleep(time.Until(filedAt))
-	requireBatch(t, react(t, f.mod), req, f.key)
-}
-
 // signCounter signs as nodeKeyCrypto does and counts its signatures.
 type signCounter struct {
 	nodeKeyCrypto
@@ -392,8 +354,7 @@ func (c signCounter) Sign(ctx *astral.Context, key *cryptoapi.PublicKey, obj cry
 
 // TestDeniedClauseNeverSigned: a request that asks for an action no chain-root
 // role backs beside one the node holds is answered by no node, and nothing is
-// signed for it: the reactor of a Privileged node writes nothing for a
-// Privileged filer, and the user's approval answers "no power". With the same
+// signed for it: the user's approval answers "no power". With the same
 // action carrying constraints it takes not, an approval answers "no power"
 // and writes nothing even when auth allows every action, as an external
 // authority may for the caller.
@@ -420,9 +381,6 @@ func TestDeniedClauseNeverSigned(t *testing.T) {
 				f.mod.Crypto = signCounter{nodeKeyCrypto: f.mod.Crypto.(nodeKeyCrypto), signed: &signed}
 			}
 
-			if out := react(t, walk.mod); len(out) != 0 {
-				t.Errorf("the reactor wrote %v; want nothing", out)
-			}
 			requireRefusal(t, walk.answer(t, walk.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
 			walk.requireUnchanged(t, before)
 
@@ -440,8 +398,7 @@ func TestDeniedClauseNeverSigned(t *testing.T) {
 // TestTwoPrivilegedAnswerDifferentlyBothStored: two Privileged nodes whose
 // sets sync answer one request of a Privileged filer as the user asks them,
 // the first with an approval, the second with a Decline. The set holds both
-// answers, and a later pass of either reactor writes nothing: each node has
-// answered.
+// answers.
 func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
 	first, second := newWalkFixture(t, managesSwarm), newWalkFixture(t, managesSwarm)
 	req := first.file(t, managesSwarm, readObjectType)
@@ -464,12 +421,6 @@ func TestTwoPrivilegedAnswerDifferentlyBothStored(t *testing.T) {
 	if len(after) != 5 || !after[4].IsEqual(mustID(t, d)) {
 		t.Fatalf("the set holds %v; want the request, the batch of the first node and the Decline", after)
 	}
-	for _, f := range []*walkFixture{first, second} {
-		if out := react(t, f.mod); len(out) != 0 {
-			t.Errorf("the reactor of %v wrote %v after it answered; want nothing", f.nodeID, out)
-		}
-	}
-	first.requireUnchanged(t, after)
 }
 
 // TestApprovalByDepoweredIssuerNotActedOn: the batch of a Privileged node that
@@ -521,7 +472,7 @@ func TestApprovalByDepoweredIssuerNotActedOn(t *testing.T) {
 // TestAnswerIgnoresStoredAnswerWithoutRequestID: an Approval and a Decline of
 // this node and of the user, and a proposal of this node, that name no request
 // stay in the set and answer no request: the approval and decline as the user
-// of a request of a module's kind write new entries, and the reactor still
+// of a request of a module's kind write new entries, and the node still
 // answers the contract request of a Privileged filer.
 //
 // why: a member may sign an entry with a nil RequestID, and a lookup that
@@ -555,7 +506,7 @@ func TestAnswerIgnoresStoredAnswerWithoutRequestID(t *testing.T) {
 			t.Fatalf("%v answered %v; want an entry", word, objs[0])
 		}
 	}
-	requireBatch(t, react(t, f.mod), contract, f.key)
+	requireBatch(t, f.approveAsNode(t, contract), contract, f.key)
 }
 
 // TestApproveContractRequestUnknownRequest: the handler refuses a request ID
@@ -591,39 +542,22 @@ func TestFilerMayNotApproveItsOwnContractRequest(t *testing.T) {
 	if !f.authority.Authorize(astral.NewContext(nil), contractRequestAction(f.userID, id, nil)) {
 		t.Error("the user may not approve the request; want allowed")
 	}
-	if out := react(t, f.mod); len(out) != 0 {
-		t.Errorf("the reactor of the filer wrote %v; want nothing", out)
-	}
 }
 
-// TestReactorLeavesMemberFilerToTheUser: the reactor of a Privileged node that
-// holds SearchObject writes nothing for the request of a Member or a Trusted
-// filer that asks for it, and the user's approval through
-// userapi.answer_request on that node writes the batch.
-//
-// why: the link names the filer with delegation 1, so an automatic answer
-// would give the filer the Privileged row, the user's key object included.
-func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
-	for name, powers := range map[string][]string{"member": nil, "trusted": {trustedRole}} {
+// TestTheUserApprovesForEveryFiler: the approval of the user through
+// userapi.answer_request on a Privileged node writes the batch for the request
+// of a Member, a Trusted and a Privileged filer alike.
+func TestTheUserApprovesForEveryFiler(t *testing.T) {
+	for name, powers := range map[string][]string{"member": nil, "trusted": {trustedRole}, "privileged": managesSwarm} {
 		t.Run(name, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			req := f.file(t, powers, searchObjectType)
 			before := answerIDs(f.mod.swarmState)
 
-			if out := react(t, f.mod); len(out) != 0 {
-				t.Fatalf("the reactor wrote %v; want nothing", out)
-			}
-			f.requireUnchanged(t, before)
-
 			if objs := f.answer(t, f.userID, mustID(t, req), "approve", ""); len(objs) != 1 {
 				t.Fatalf("the user's approval answered %v; want the Approval", objs)
 			}
-			var stored []astral.Object
-			for _, eid := range answerIDs(f.mod.swarmState)[1:] {
-				obj, _ := f.mod.swarmState.Get(eid)
-				stored = append(stored, obj)
-			}
-			requireBatch(t, stored, req, f.key)
+			requireBatch(t, f.storedAfter(len(before)), req, f.key)
 		})
 	}
 }
@@ -631,8 +565,7 @@ func TestReactorLeavesMemberFilerToTheUser(t *testing.T) {
 // TestApproveRefusesFilerWithoutActiveMembership: neither the user nor a
 // Privileged node that holds the clause may approve the request of a filer
 // whose membership expired, or of a filer that was never a member. The
-// reactor of the node writes nothing, and the user's approval answers "no
-// power" and writes nothing.
+// user's approval answers "no power" and writes nothing.
 func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -656,9 +589,6 @@ func TestApproveRefusesFilerWithoutActiveMembership(t *testing.T) {
 				if f.authority.Authorize(astral.NewContext(nil), contractRequestAction(actor, id, nil)) {
 					t.Errorf("%v may approve the request; want refused", actor)
 				}
-			}
-			if out := react(t, f.mod); len(out) != 0 {
-				t.Errorf("the reactor wrote %v; want nothing", out)
 			}
 			requireRefusal(t, f.answer(t, f.userID, id, "approve", ""), usermod.ErrNoPower.Error())
 			f.requireUnchanged(t, before)
@@ -694,51 +624,30 @@ func TestHostIgnoresLinkForLapsedFiler(t *testing.T) {
 	}
 }
 
-// TestAnswerContractSkipsExpelledFilerAndExpiredRequest: the reactor of a
-// Privileged node that holds the clause writes nothing for the request of a
-// Privileged filer whose Expulsion the set holds, or for a request whose
-// Timeout has passed.
-func TestAnswerContractSkipsExpelledFilerAndExpiredRequest(t *testing.T) {
-	t.Run("expelled filer", func(t *testing.T) {
-		f := newWalkFixture(t, managesSwarm)
-		req := f.file(t, managesSwarm, readObjectType)
-		expulsion := &userapi.SignedExpulsion{Expulsion: &userapi.Expulsion{Issuer: f.userID, Subject: req.FiledBy}, IssuerSig: validSig()}
-		if _, err := f.mod.swarmState.Add(nil, expulsion); err != nil {
-			t.Fatalf("add the expulsion: %v", err)
-		}
-		before := answerIDs(f.mod.swarmState)
+// TestApproveRefusesAnExpelledFiler: the approval of the user answers "no
+// power" and writes nothing for a filer whose Expulsion the set holds.
+func TestApproveRefusesAnExpelledFiler(t *testing.T) {
+	f := newWalkFixture(t, managesSwarm)
+	req := f.file(t, managesSwarm, readObjectType)
+	expulsion := &userapi.SignedExpulsion{Expulsion: &userapi.Expulsion{Issuer: f.userID, Subject: req.FiledBy}, IssuerSig: validSig()}
+	if _, err := f.mod.swarmState.Add(nil, expulsion); err != nil {
+		t.Fatalf("add the expulsion: %v", err)
+	}
+	f.mod.refreshBans()
+	before := answerIDs(f.mod.swarmState)
 
-		if out := react(t, f.mod); len(out) != 0 {
-			t.Fatalf("the reactor wrote %v for an expelled filer; want nothing", out)
-		}
-		f.requireUnchanged(t, before)
-	})
-	t.Run("expired request", func(t *testing.T) {
-		f := newWalkFixture(t, managesSwarm)
-		req := clauseRequest(readObjectType)
-		filedAt := astral.Time(time.Now().Add(-2 * userapi.RequestTimeout))
-		req.FiledAt, req.Timeout = filedAt, userapi.RequestDeadline(filedAt)
-		seedMember(t, f.authority, f.userID, req.FiledBy, time.Hour, managerRole)
-		if _, err := f.mod.swarmState.Add(nil, req); err != nil {
-			t.Fatalf("add the request: %v", err)
-		}
-		before := answerIDs(f.mod.swarmState)
-
-		if out := react(t, f.mod); len(out) != 0 {
-			t.Fatalf("the reactor wrote %v for an expired request; want nothing", out)
-		}
-		f.requireUnchanged(t, before)
-	})
+	requireRefusal(t, f.answer(t, f.userID, mustID(t, req), "approve", ""), usermod.ErrNoPower.Error())
+	f.requireUnchanged(t, before)
 }
 
-// TestAnswerContractFinishesCutBatch: a set that holds this node's Approval
+// TestASecondApprovalFinishesACutBatch: a set that holds this node's Approval
 // and proposal for a request, without its signature on the proposal, as a
-// restart that cut the batch short leaves it, makes the reactor return the
+// restart that cut the batch short leaves it, makes a second approval return the
 // stored Approval and proposal and the missing signature.
 //
 // why the stored ones: an ASN.1 signature is randomized, so a new Approval or
 // proposal would be a second entry, and the filer would sign both proposals.
-func TestAnswerContractFinishesCutBatch(t *testing.T) {
+func TestASecondApprovalFinishesACutBatch(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
 	req := f.file(t, managesSwarm, readObjectType)
 	batch, err := f.mod.AnswerAs(astral.NewContext(nil), f.nodeID, mustID(t, req), true)
@@ -751,12 +660,12 @@ func TestAnswerContractFinishesCutBatch(t *testing.T) {
 		}
 	}
 
-	out := react(t, f.mod)
+	out := f.approveAsNode(t, req)
 
 	requireBatch(t, out, req, f.key)
 	for i, e := range batch[:2] {
 		if !mustID(t, out[i]).IsEqual(mustID(t, e)) {
-			t.Errorf("the reactor returned a new %v; want the stored one", e.ObjectType())
+			t.Errorf("the second approval returned a new %v; want the stored one", e.ObjectType())
 		}
 	}
 }
@@ -786,9 +695,8 @@ func (f *walkFixture) storedAfter(n int) (out []astral.Object) {
 	return out
 }
 
-// TestFilerNodeApprovesItsOwnRequestAsTheUser: the reactor of a Privileged
-// node writes nothing for a request the node filed, and userapi.answer_request
-// as the node answers "no power", since the filer may not approve its own
+// TestFilerNodeApprovesItsOwnRequestAsTheUser: for a request a Privileged node
+// filed, userapi.answer_request as the node answers "no power", since the filer may not approve its own
 // request. As the user, it answers the user's Approval, the node's proposal of
 // the link from the user to the node, which no expiry of the node's membership
 // bounds, and the user's signature on it; the node signs as the subject, and
@@ -805,9 +713,6 @@ func TestFilerNodeApprovesItsOwnRequestAsTheUser(t *testing.T) {
 	}
 	id, before := mustID(t, req), answerIDs(f.mod.swarmState)
 
-	if out := react(t, f.mod); len(out) != 0 {
-		t.Fatalf("the reactor wrote %v for the node's own request; want nothing", out)
-	}
 	requireRefusal(t, f.answerAs(t, f.userID, id, "approve", "node", ""), usermod.ErrNoPower.Error())
 	f.mod.Crypto = partyKeys{keys: []*cryptoapi.PrivateKey{f.key}}
 	noKey := fmt.Errorf("sign the answer: %w", &cryptomod.ErrKeyNotHeld{Key: secp256k1api.FromIdentity(f.userID)})
@@ -837,41 +742,29 @@ func TestFilerNodeApprovesItsOwnRequestAsTheUser(t *testing.T) {
 	}
 }
 
-// TestDeclineAsTheUserEndsTheAnswerContractRule: a Decline signed by the user
-// key ends the rule of the reactor of a Privileged node for a request of a
-// Privileged filer, as a Decline of the node does, and a pass with no Decline
-// writes the batch.
-func TestDeclineAsTheUserEndsTheAnswerContractRule(t *testing.T) {
-	for _, as := range []string{"", "node", "user"} {
+// TestADeclineIsSignedByTheKeyThatAsNames: a decline of a contract request
+// names the node or the user as its issuer, and the key of that issuer signs it.
+func TestADeclineIsSignedByTheKeyThatAsNames(t *testing.T) {
+	for _, as := range []string{"node", "user"} {
 		t.Run("declined as "+as, func(t *testing.T) {
 			f := newWalkFixture(t, managesSwarm)
 			f.holdUserKey()
 			req := f.file(t, managesSwarm, readObjectType)
 
-			if as != "" {
-				objs := f.answerAs(t, f.userID, mustID(t, req), "decline", as, "")
-				d, ok := objs[0].(*userapi.SignedDecline)
-				if len(objs) != 1 || !ok || d.IsNil() || !d.RequestID.IsEqual(mustID(t, req)) {
-					t.Fatalf("answered %v; want a Decline of the request", objs)
-				}
-				key := f.key
-				if as == "user" {
-					key = f.userKey
-				}
-				if !d.Issuer.IsEqual(secp256k1api.Identity(secp256k1api.PublicKey(key))) {
-					t.Fatalf("declined as %v; want the %v", d.Issuer, as)
-				}
-				if err := secp256k1mod.VerifyASN1(secp256k1api.PublicKey(key), d.SignableHash(), d.IssuerSig); err != nil {
-					t.Fatalf("the key of the %v did not sign the Decline: %v", as, err)
-				}
+			objs := f.answerAs(t, f.userID, mustID(t, req), "decline", as, "")
+			d, ok := objs[0].(*userapi.SignedDecline)
+			if len(objs) != 1 || !ok || d.IsNil() || !d.RequestID.IsEqual(mustID(t, req)) {
+				t.Fatalf("answered %v; want a Decline of the request", objs)
 			}
-
-			out := react(t, f.mod)
-
-			if as == "" {
-				requireBatch(t, out, req, f.key)
-			} else if len(out) != 0 {
-				t.Fatalf("the reactor wrote %v after a Decline as the %v; want nothing", out, as)
+			key := f.key
+			if as == "user" {
+				key = f.userKey
+			}
+			if !d.Issuer.IsEqual(secp256k1api.Identity(secp256k1api.PublicKey(key))) {
+				t.Fatalf("declined as %v; want the %v", d.Issuer, as)
+			}
+			if err := secp256k1mod.VerifyASN1(secp256k1api.PublicKey(key), d.SignableHash(), d.IssuerSig); err != nil {
+				t.Fatalf("the key of the %v did not sign the Decline: %v", as, err)
 			}
 		})
 	}

@@ -8,9 +8,9 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
-// Read is the grantable action the request of the scene asks for. Its filer
-// holds no manager role, so no node answers the request on its own and a set
-// holds only the entries a scenario plants.
+// Read is the grantable action the request of the scene asks for. No node
+// answers the request on its own, so a set holds only the entries a scenario
+// plants.
 const Read = "mod.objects.read_object_action"
 
 // Scene is the entries of the swarm-admission-drop scenario, signed and not
