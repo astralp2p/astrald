@@ -11,7 +11,7 @@ BAN = {"Issuer": USER, "Subject": NODE, "ExpelledAt": "2026-12-09T00:00:00Z",
 REQ = {"FiledBy": NODE, "Subject": USER, "FiledAt": "2026-12-09T00:00:00Z",
        "Timeout": "2026-12-09T01:00:00Z"}
 SIGNED_REQ = {"ExpelRequest": REQ, "FiledBySig": "sig"}
-LIST = "user.follow_swarm_state?out=json"
+LIST = "user.follow_swarmstate?out=json"
 
 
 def envelopes(*docs) -> list:

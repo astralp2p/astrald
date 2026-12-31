@@ -50,7 +50,7 @@ func (mod *Module) selfApproves(ctx *astral.Context, a *apphost.ApproveAppRegist
 	return ok && !req.IsNil() && req.FiledBy.IsEqual(mod.node.Identity())
 }
 
-// why: an app follows its own requests, their answers and its contracts (user.follow_swarm_state).
+// why: an app follows its own requests, their answers and its contracts (user.follow_swarmstate).
 func (mod *Module) seesAppEntry(ctx *astral.Context, a *user.SeeSwarmAction) bool {
 	if a.EntryID == nil || mod.User == nil {
 		return false

@@ -1,7 +1,7 @@
 """How a test reads a node's SwarmState, the set of signed entries a swarm
 shares (mod/user/src/swarmstate).
 
-`user.follow_swarm_state` lists a ref `{ID, Kind}` for each entry a node
+`user.follow_swarmstate` lists a ref `{ID, Kind}` for each entry a node
 holds, `objects.load` answers one entry by its ID, and `user.swarm_requests`
 lists the requests with their status. The follow and the requests authorize
 SeeSwarm; `objects.load` authorizes a reader of the node's VFS, such as the
@@ -31,7 +31,7 @@ async def entries(client, **kw) -> dict:
     `jsonops.OpError`. `kw` goes to every query, as `timeout=` does.
     """
     ids = [d["Object"]["ID"] for d in
-           await jsonops.stream(client, "user.follow_swarm_state?out=json", **kw)]
+           await jsonops.stream(client, "user.follow_swarmstate?out=json", **kw)]
     out = {}
     for id_ in ids:
         qs = "objects.load?" + urlencode({"id": id_, "out": "json"})

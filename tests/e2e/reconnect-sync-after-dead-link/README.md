@@ -29,7 +29,7 @@ follow that link carried reopens over the new link.
 - **oracle** `verify.py` — every step held, node1 dropped the relayed link
   within 10 s of the new link (the 3 s ping timeout plus slack), node1 logged
   that close, `apphost.hosts` on node2 still names node1 for the app, and
-  node2's SwarmState, read with `user.follow_swarm_state`
+  node2's SwarmState, read with `user.follow_swarmstate`
   (`lib/joinreq.py`), holds the app's hosted identity contract for node1.
 
 The 600 s idle interval keeps the keepalive from closing the dead link on its

@@ -36,7 +36,7 @@ def holding(entries: dict, other=lambda qs: None):
     """A script of a node whose SwarmState holds `entries` (entry ID ->
     envelope); `other` answers every other query."""
     def script(qs):
-        if qs.startswith("user.follow_swarm_state"):
+        if qs.startswith("user.follow_swarmstate"):
             return [envelope("mod.user.swarm_state_ref", {"ID": i, "Kind": entries[i]["Type"]})
                     for i in entries] + [jsonops.EOS]
         if qs.startswith("objects.load"):

@@ -9,7 +9,7 @@ still holding its contract. Claims:
 - node3 was restarted exactly once;
 - node1's SwarmState holds exactly one expulsion of node3, issued by the
   User, and node2's SwarmState holds the same entry, read with node2's own
-  token through `user.follow_swarm_state`;
+  token through `user.follow_swarmstate`;
 - node3 reads itself `unclaimed` within LEAVE seconds of the oracle's start
   (the ban reaches it by the push of a holder at its first link with it),
   and its log holds the leave (`mod/user/src/expel.go`, leaveSwarm).

@@ -7,7 +7,7 @@ its own apps, and the app, with its own token, files `apphost.raise_app_request`
 for node3 as the subject. Once all three members hold the request, node3 and node2,
 members without the manager role, answer it with `user.answer_request` and node1,
 which holds the manager role from `user.bootstrap`, answers it too. The app
-follows the swarm state (`user.follow_swarm_state`) until the approval shows in
+follows the swarm state (`user.follow_swarmstate`) until the approval shows in
 what it sees. The app then files requests the op must refuse (a subject that is
 no one, an intent of no printable ASCII) and files up to the cap of one app, one
 more than it may. Each outcome goes into the `app_request` fact as the node
@@ -17,7 +17,7 @@ why the member answers first: the manager's approval is the entry that counts,
 and a refused answer must find the request in the member's own set, or the
 refusal would be "no such request" and not the role's.
 why a raw query: astral-py binds neither `apphost.raise_app_request`,
-`user.answer_request` nor `user.follow_swarm_state`.
+`user.answer_request` nor `user.follow_swarmstate`.
 """
 import asyncio
 import time
@@ -85,7 +85,7 @@ async def answer(node: dict, request: str, verdict: str) -> dict:
 async def followed(app) -> list:
     """What the app's follow of the swarm state lists: `(ID, Kind)` of each ref
     up to the snapshot's end."""
-    docs = await jsonops.stream(app, "user.follow_swarm_state?out=json",
+    docs = await jsonops.stream(app, "user.follow_swarmstate?out=json",
                                 timeout=DEADLINE)
     return [(d["Object"]["ID"], d["Object"]["Kind"]) for d in docs]
 
