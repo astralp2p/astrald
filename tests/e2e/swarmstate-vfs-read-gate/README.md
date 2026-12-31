@@ -4,7 +4,7 @@ node1 keeps its SwarmState as files of its VFS `swarmstate`, `/<kind>/<entry
 ID>`. The rules of `mod.vfs.read_action` alone decide who reads the files: the
 User, node1 and a trusted member do, and an ordinary Member, a linked stranger and
 a hosted app without a contract do not. A Member reads an entry with
-`user.read_swarm_state_entry`, which asks SeeSwarm for that entry.
+`user.get_swarm_entry`, which asks SeeSwarm for that entry.
 
 - **env** node · **start** `adopt-node` · **saves** — (an observer: node1 and
   node2 end as adopt-node left them; the changes are one more node,
@@ -16,7 +16,7 @@ a hosted app without a contract do not. A Member reads an entry with
   node1's token locally, node2 and the stranger over their links, and an app node1
   hosts, locally. The six are a listing of the root, of the kind folder and of the
   root of the VFS `default`, a read and a stat of the entry's file, and
-  `user.read_swarm_state_entry` of the entry.
+  `user.get_swarm_entry` of the entry.
 - **oracle** `verify.py` — each asker's allowed set is exactly the contract
   below, and every other read is a plain refusal (`vfs.read` rejects the query,
   every other op answers `not permitted`). What the allowed reads answered is the
@@ -30,7 +30,7 @@ a hosted app without a contract do not. A Member reads an entry with
 | asker | node1 answers |
 |-------|---------------|
 | the User, node1's token | every read |
-| node2, a Member that is no trusted member | `user.read_swarm_state_entry`, and no VFS read |
+| node2, a Member that is no trusted member | `user.get_swarm_entry`, and no VFS read |
 | the linked stranger | nothing |
 | a hosted app | nothing: it holds no contract for the VFS, and the entry read here is node2's membership, which concerns no app |
 

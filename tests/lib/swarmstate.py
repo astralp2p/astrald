@@ -1,8 +1,8 @@
 """How a test reads a node's SwarmState, the set of signed entries a swarm
 shares (mod/user/src/swarmstate).
 
-`user.follow_swarm_state` lists a ref `{ID, Kind}` for each entry a node
-holds, `user.read_swarm_state_entry` and `objects.load` answer one entry by its
+`user.follow_swarmstate` lists a ref `{ID, Kind}` for each entry a node
+holds, `user.get_swarm_entry` and `objects.load` answer one entry by its
 ID, and `user.swarm_requests` lists the requests with their status. The follow,
 the read and the requests authorize SeeSwarm; `objects.load` authorizes a reader
 of the node's VFS, such as the User.
@@ -34,7 +34,7 @@ async def entries(client, **kw) -> dict:
     `jsonops.OpError`. `kw` goes to every query, as `timeout=` does.
     """
     ids = [d["Object"]["ID"] for d in
-           await jsonops.stream(client, "user.follow_swarm_state?out=json", **kw)]
+           await jsonops.stream(client, "user.follow_swarmstate?out=json", **kw)]
     out = {}
     for id_ in ids:
         qs = "objects.load?" + urlencode({"id": id_, "out": "json"})
@@ -46,11 +46,11 @@ async def entries(client, **kw) -> dict:
 
 
 async def entry(client, id_: str, **kw) -> dict:
-    """The envelope `{Type, Object}` that `user.read_swarm_state_entry` answers
+    """The envelope `{Type, Object}` that `user.get_swarm_entry` answers
     for one entry ID: the signed entry, or an `error_message`. `kw` goes to the
     query, as `target=` does.
     """
-    qs = "user.read_swarm_state_entry?" + urlencode({"id": id_, "out": "json"})
+    qs = "user.get_swarm_entry?" + urlencode({"id": id_, "out": "json"})
     docs = await jsonops.call(client, qs, **kw)
     if not docs:
         raise jsonops.OpError(f"{qs}: the op answered nothing")

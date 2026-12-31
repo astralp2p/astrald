@@ -12,7 +12,7 @@ node1 as five askers and records how each came back:
 
 The six reads are: a listing of the root of that VFS, a listing of the kind
 folder, a read and a stat of the file of node2's membership contract, a listing
-of the root of node1's VFS `default`, and `user.read_swarm_state_entry` of that
+of the root of node1's VFS `default`, and `user.get_swarm_entry` of that
 same contract.
 
 why the stat beside the read: `vfs.read` answers raw bytes, so a refusal is a

@@ -39,7 +39,7 @@ type opRaiseAppRequestArgs struct {
 // OpRaiseAppRequest files an AppRequest of an app this node hosts: FiledBy the
 // caller, for the subject and the intent, signed with the app's key, and sends
 // the entry ID. The op waits for no answer; the app reads the answers from
-// SwarmState (user.follow_swarm_state).
+// SwarmState (user.follow_swarmstate).
 //
 // why the gates of apphost.request_contract: the request speaks for the app,
 // so a caller off a link or a web page, which cannot be told from the app,

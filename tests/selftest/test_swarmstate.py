@@ -13,7 +13,7 @@ BAN = {"Issuer": USER, "Subject": NODE, "ExpelledAt": "2026-12-09T00:00:00Z",
 REQ = {"FiledBy": NODE, "Subject": USER, "FiledAt": "2026-12-09T00:00:00Z",
        "Timeout": "2026-12-09T01:00:00Z"}
 SIGNED_REQ = {"ExpelRequest": REQ, "FiledBySig": "sig"}
-LIST = "user.follow_swarm_state?out=json"
+LIST = "user.follow_swarmstate?out=json"
 
 
 def envelopes(*docs) -> list:
@@ -75,23 +75,23 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
 class TestEntry(unittest.IsolatedAsyncioTestCase):
     async def test_the_envelope_of_the_op_is_answered_and_the_keywords_reach_the_stream(self):
         contract = envelope("mod.auth.signed_contract", {"Contract": {"Issuer": USER}})
-        c = answering({"user.read_swarm_state_entry?id=id-contract&out=json": [contract]})
+        c = answering({"user.get_swarm_entry?id=id-contract&out=json": [contract]})
         self.assertEqual(await swarmstate.entry(c, "id-contract", target=NODE), contract)
         self.assertEqual(c.streams[0].kw, {"raw": True, "target": NODE})
 
     async def test_a_refusal_is_answered_as_its_envelope(self):
         refusal = envelope("error_message", "not permitted")
-        c = answering({"user.read_swarm_state_entry?id=x&out=json": [refusal]})
+        c = answering({"user.get_swarm_entry?id=x&out=json": [refusal]})
         self.assertEqual(await swarmstate.entry(c, "x"), refusal)
 
     async def test_an_empty_answer_raises(self):
-        c = answering({"user.read_swarm_state_entry?id=x&out=json": []})
+        c = answering({"user.get_swarm_entry?id=x&out=json": []})
         with self.assertRaises(jsonops.OpError):
             await swarmstate.entry(c, "x")
 
 
 class TestReadEntry(unittest.IsolatedAsyncioTestCase):
-    READ = "user.read_swarm_state_entry?id=x&out=json"
+    READ = "user.get_swarm_entry?id=x&out=json"
 
     async def test_an_entry_is_allowed_with_its_envelope(self):
         ban = envelope(swarmstate.EXPULSION, {"Expulsion": BAN, "IssuerSig": "sig"})

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Oracle: the VFS ops serve node1's SwarmState files to the User and node1 alone
 among the five askers, and a Member reads the entry with
-`user.read_swarm_state_entry`.
+`user.get_swarm_entry`.
 
 Two judgements. First the matrix the driver recorded: each asker's allowed set is
 exactly the contract below, every read that is not allowed is a refusal and no
@@ -116,7 +116,7 @@ async def main():
     await own_probes(doc["nodes"], facts)
     print(f"oracle: node1 served its SwarmState files to the User and itself alone; "
           f"the Member read the entry {facts['entry_id'][:20]}… with "
-          "user.read_swarm_state_entry, and the stranger and the hosted app read "
+          "user.get_swarm_entry, and the stranger and the hosted app read "
           "nothing; the oracle's own probes agree")
 
 

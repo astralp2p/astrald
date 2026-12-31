@@ -7,7 +7,7 @@ open, so its kernel still acknowledges what node1 sends: only node1's
 keepalive probe can tell the link is dead.
 
 1. Taps node1's log and waits until node1's links to node2 hold still.
-2. Opens a stream over the link: `user.follow_swarm_state?follow=true` on
+2. Opens a stream over the link: `user.follow_swarmstate?follow=true` on
    node2, asked with node1's own token. node2 serves it to a sibling under
    SeeSwarm, and the stream stays open until a side closes it.
 3. Freezes node2 (SIGSTOP) and at once sends a query to node2
@@ -101,7 +101,7 @@ async def main():
         mark = len(tap.entries)
 
         stream = await stack.enter_async_context(c1.stream(
-            "user.follow_swarm_state?follow=true&out=json", target=id2, raw=True,
+            "user.follow_swarmstate?follow=true&out=json", target=id2, raw=True,
             persistent=True, timeout=None))
         t0: list = []
         reader = asyncio.create_task(drain(stream, t0))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Oracle: an app reads the VFS it owns and no other, and the entries of
-SwarmState that concern it with `user.read_swarm_state_entry` alone; the User and a manager node read every VFS and the owner
+SwarmState that concern it with `user.get_swarm_entry` alone; the User and a manager node read every VFS and the owner
 alone writes.
 
 First the VFS of app1 before app1 used it: there was none. Then the matrix the
@@ -49,7 +49,7 @@ def contract() -> dict:
     read any VFS and write none (mod/user/src/authorizers.go). An app is the
     owner of its own VFS alone, so it reads no file of node1's VFS
     `swarmstate`. It holds SeeSwarm for the entries that concern it, which is
-    what `user.read_swarm_state_entry` asks."""
+    what `user.get_swarm_entry` asks."""
     want = {}
     for a in APPS:
         other = "app2" if a == "app1" else "app1"
@@ -195,7 +195,7 @@ async def main():
     resets = sum(r["outcome"] == "reset" for r in facts["matrix"].values())
     print(f"oracle: {len(facts['matrix'])} calls read as the contract says; an app reads "
           "its own VFS and no other, and the entries of SwarmState that concern it "
-          "with user.read_swarm_state_entry alone, the User and node1 read and write app1's VFS, the manager node "
+          "with user.get_swarm_entry alone, the User and node1 read and write app1's VFS, the manager node "
           f"reads app3's and writes none, the Member neither; no refused write left "
           f"a file ({resets} resets judged by that state); the oracle's own probes agree")
 

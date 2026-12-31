@@ -56,7 +56,7 @@ func (n *Node) Held(ctx *astral.Context, id *astral.ObjectID) (bool, error) {
 // listSet returns the refs the follow of the node c reaches lists, up to its
 // snapshot's end.
 func listSet(ctx *astral.Context, c *astrald.Client) ([]*user.SwarmStateRef, error) {
-	ch, errp := userclient.New(nil, c).FollowSwarmState(ctx, false)
+	ch, errp := userclient.New(nil, c).FollowSwarmstate(ctx, false)
 	var refs []*user.SwarmStateRef
 	for ref := range ch {
 		refs = append(refs, ref)

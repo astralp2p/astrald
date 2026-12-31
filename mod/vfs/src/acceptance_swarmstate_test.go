@@ -13,7 +13,7 @@ import (
 
 // TestAcceptanceAppIsRefusedTheSwarmStateVFS: a hosted app without a contract for the VFS swarmstate of the node is
 // refused vfs.ls, vfs.stat, vfs.read and vfs.watch there, for the file of its own hosting contract too. It reads that
-// entry with user.read_swarm_state_entry, and the manager reads the file.
+// entry with user.get_swarm_entry, and the manager reads the file.
 func TestAcceptanceAppIsRefusedTheSwarmStateVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
@@ -42,15 +42,15 @@ func TestAcceptanceAppIsRefusedTheSwarmStateVFS(t *testing.T) {
 }
 
 // ownContract returns the ID of the SwarmState entry that is the hosting contract of app, once app reads it with
-// user.read_swarm_state_entry.
+// user.get_swarm_entry.
 func (a *acceptanceNode) ownContract(app *acceptanceApp) (id *astral.ObjectID) {
 	a.t.Helper()
 	users := userclient.New(nil, app.client)
 
 	a.eventually("the app reads its hosting contract", func() bool {
-		refs, _ := users.FollowSwarmState(a.ctx, false)
+		refs, _ := users.FollowSwarmstate(a.ctx, false)
 		for ref := range refs {
-			entry, err := users.ReadSwarmStateEntry(a.ctx, ref.ID)
+			entry, err := users.GetSwarmEntry(a.ctx, ref.ID)
 			if signed, ok := entry.(*auth.SignedContract); err == nil && ok && signed.Subject.IsEqual(app.id) {
 				id = ref.ID
 			}

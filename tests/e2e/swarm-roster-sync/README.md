@@ -11,7 +11,7 @@ swarm, not the driver, tells the second node about it.
   manager role from `user.bootstrap`, so it issues the membership of a join
   for no power itself (`proposeJoin`, `mod/user/src/join_filing.go`).
 - **oracle** `verify.py` — within 30 s: node2's SwarmState (read with
-  `user.follow_swarm_state`, `lib/joinreq.py`) holds node1's membership of
+  `user.follow_swarmstate`, `lib/joinreq.py`) holds node1's membership of
   node3, node2's `user.swarm_status` lists node3 as linked and node2's
   `nodes.links` holds a link to node3; node3's `user.info` names node1 as
   its contract's issuer; node3's SwarmState holds the memberships of node1

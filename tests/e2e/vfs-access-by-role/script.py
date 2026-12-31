@@ -10,7 +10,7 @@ makes its calls and the driver records how each came back, under the name
 
 - an app on node1 reads and stats the files of eight entries of node1's VFS
   `swarmstate` that name app1 or app2 or neither (below), reads each of the eight
-  with `user.read_swarm_state_entry` (the op `entry` of the label), and lists,
+  with `user.get_swarm_entry` (the op `entry` of the label), and lists,
   reads and stats its own VFS and the other app's;
 - the User on node1, and node1's own token, read and write app1's VFS;
 - node1, the swarm's manager, reads and writes app3's VFS on node2 over the

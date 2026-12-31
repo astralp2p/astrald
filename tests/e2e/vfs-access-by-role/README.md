@@ -4,7 +4,7 @@ A VFS belongs to one identity. Its owner reads and writes it (`vfs.OwnerRole`),
 the User and the node read and write any VFS, and the node's manager and a
 swarm trusted member read any VFS and write none. An app is the owner of its own
 VFS only. It reads no file of node1's VFS `swarmstate`, and reads the entries that
-concern it with `user.read_swarm_state_entry`.
+concern it with `user.get_swarm_entry`.
 
 - **env** node · **start** `adopt-node` · **saves** — (an observer: node1 and
   node2 end as adopt-node left them; the changes are three apps, the files they
@@ -16,7 +16,7 @@ concern it with `user.read_swarm_state_entry`.
   `app2`; the User answers the first two. Then 96 calls (`lib/vfsops.py`),
   each recorded under `<asker>.<op>.<target>`: the two apps read and stat the
   files of eight entries in node1's VFS `swarmstate`, read the eight with
-  `user.read_swarm_state_entry` (`lib/swarmstate.py`), and list, read, stat and write their
+  `user.get_swarm_entry` (`lib/swarmstate.py`), and list, read, stat and write their
   own VFS, the other's and node1's; the User and node1's token read and write
   app1's VFS and the User reads every entry; node1, over the link, reads and
   writes app3's VFS and node2, over the link, app1's; the User on node2, by a
@@ -39,7 +39,7 @@ concern it with `user.read_swarm_state_entry`.
 | an app, its own VFS | all of it | all of it |
 | an app, another app's VFS or node1's `default` | nothing | nothing |
 | an app, node1's `swarmstate` | no file | nothing |
-| an app, with `user.read_swarm_state_entry` | the entries that concern it, below | — |
+| an app, with `user.get_swarm_entry` | the entries that concern it, below | — |
 | the User, node1's token | every VFS of node1, every entry | the VFS of an app |
 | node1, the swarm's manager, over the link | every VFS of node2 | nothing |
 | node2, a Member, over the link | no VFS of node1 | nothing |
