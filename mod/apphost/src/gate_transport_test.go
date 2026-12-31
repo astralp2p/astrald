@@ -136,7 +136,7 @@ func TestGateConfinesTokenLessSessions(t *testing.T) {
 		{"ipc, unclaimed, listed op", "ipc", "", user.StateUnclaimed, "apphost.register", true},
 		{"ipc, unclaimed, token-only op", "ipc", "", user.StateUnclaimed, "user.bootstrap", false},
 		{"ipc, claimed, listed op", "ipc", "", user.StateClaimed, "user.info", true},
-		{"ipc, claimed, unlisted op", "ipc", "", user.StateClaimed, "messaging.create_mailbox", false},
+		{"ipc, claimed, unlisted op", "ipc", "", user.StateClaimed, "apphost.create_token", false},
 
 		{"ws, no origin, fresh, listed op", "ws", "", user.StateFresh, "user.info", true},
 		{"ws, any origin, fresh, listed op", "ws", anyOrigin, user.StateFresh, "sys.register_manager", true},

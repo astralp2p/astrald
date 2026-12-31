@@ -17,7 +17,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
-	"github.com/astralp2p/astrald/mod/apphost"
 )
 
 // TestHTTPQueryObeysTheStateGate: an HTTP query holds a token, and a query to
@@ -127,16 +126,12 @@ func TestHTTPQueryFromAnotherHostIsNetwork(t *testing.T) {
 }
 
 // TestLaunchHTTPQueryMarksARemoteClient: a query from another host carries the
-// mark that tells it from a link peer's, and a loopback client's carries none.
+// network origin, and a loopback client's does not.
 func TestLaunchHTTPQueryMarksARemoteClient(t *testing.T) {
 	for remote, want := range map[string]bool{"10.0.0.1:50000": true, "127.0.0.1:50000": false} {
 		request := overTCP(httptest.NewRequest(http.MethodGet, "/", nil), remote)
 		q := launchHTTPQuery(request, query.New(astral.GenerateIdentity(), astral.GenerateIdentity(), "x", nil))
 
-		v, ok := q.Extra.Get(apphost.ExtraHTTPRemote)
-		if marked := ok && v == true; marked != want {
-			t.Errorf("%v: marked %v; want %v", remote, marked, want)
-		}
 		if got := q.IsNetwork(); got != want {
 			t.Errorf("%v: network origin %v; want %v", remote, got, want)
 		}

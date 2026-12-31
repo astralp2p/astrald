@@ -7,8 +7,8 @@ import (
 )
 
 // TestQueryOriginMark: a context marked with a local origin, empty or "local", is a local
-// query, and a child of it is one too; a context marked with a network or an mcp origin, and an
-// unmarked one, are not. The mark leaves the original context as it was, keeps identity and
+// query, and a child of it is one too; a context marked with a network or any other origin, and
+// an unmarked one, are not. The mark leaves the original context as it was, keeps identity and
 // zone, and Detach drops it.
 func TestQueryOriginMark(t *testing.T) {
 	id := astral.GenerateIdentity()
@@ -18,7 +18,6 @@ func TestQueryOriginMark(t *testing.T) {
 		"":                   true,
 		astral.OriginLocal:   true,
 		astral.OriginNetwork: false,
-		astral.OriginMCP:     false,
 		"web":                false,
 	} {
 		if got := IsLocalQuery(WithQueryOrigin(ctx, origin)); got != local {

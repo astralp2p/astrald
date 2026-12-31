@@ -1,28 +1,25 @@
 w0 docker:  smoke → claim-window → token-less-setup → signer-app
             → app-register-unclaimed → app-call-local → app-routing-two-apps
-            → app-op-surface → app-handler-unroute → mcp-origin → messaging-ops
-            → manager-setup → bootstrap-user-software-key → fs-watch
-            → fs-index-live → registration-lease → app-describe-provider
-            → app-search-provider → app-discover-local → authorizers-persist
-            → authorizer-answers → clause-refusals → app-register-reattach
-            → app-index-provider → app-token-lifecycle
-            → claimed-node-keeps-owner → basic-strategy-gw-cycle → adopt-node
-            → app-register-host-approves → apphost-origin → sign-contract-guard
-            → swarm-authz-matrix → swarmstate-vfs-read-gate
-            → vfs-access-by-role → sys-device-facts → object-store
-            → app-call-remote → app-ping-pong → app-reject-code
+            → app-op-surface → app-handler-unroute → manager-setup
+            → bootstrap-user-software-key → fs-watch → fs-index-live
+            → registration-lease → app-describe-provider → app-search-provider
+            → app-discover-local → authorizers-persist → authorizer-answers
+            → clause-refusals → app-register-reattach → app-index-provider
+            → app-token-lifecycle → claimed-node-keeps-owner
+            → basic-strategy-gw-cycle → adopt-node → app-register-host-approves
+            → apphost-origin → sign-contract-guard → swarm-authz-matrix
+            → swarmstate-vfs-read-gate → vfs-access-by-role → sys-device-facts
+            → object-store → app-call-remote → app-ping-pong → app-reject-code
             → app-op-surface-remote → app-finder-read → app-searcher-swarm
             → objects-provider-read-robustness → app-query
             → app-discover-follow → app-discover-swarm → app-blueprint-sync
-            → mcp-peer → messaging-two-node → adopt-refusals
-            → app-origin-guards → stranger-disclosure → node-query-sibling-app
-            → object-store-peer → read-remote-peer → read-swarm
-            → discover-swarm → adopt-claimed-node-setup → adopt-claimed-node
-            → blueprints-two-node
+            → adopt-refusals → app-origin-guards → stranger-disclosure
+            → node-query-sibling-app → object-store-peer → read-remote-peer
+            → read-swarm → discover-swarm → adopt-claimed-node-setup
+            → adopt-claimed-node → blueprints-two-node
             config autoapprove-off.apphost.register_auto_approve = false
             config autoapprove-on.apphost.register_auto_approve = true
             config node1.objects.external_registration_sweep_interval = "1s"
-            config nomcp1.mcp.bind_mcp = ""
 w1 docker:  bootstrap-user-software-key* → adopt-node* → services-swarm
 w2 docker:  bootstrap-user-software-key* → adopt-node* → expel-node
 w3 docker:  bootstrap-user-software-key* → adopt-node* → hold-purge

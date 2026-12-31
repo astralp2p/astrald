@@ -274,7 +274,7 @@ func handlersAllow(mod *Module, ctx *astral.Context, action authapi.Authorizable
 
 // TestAnswerRequestCallers: this node and the user may call user.answer_request
 // on a query that originates on this node, and no one else may, nor a query
-// from a link or an mcp listener, nor a context that names no origin.
+// from a link or of an unknown origin, nor a context that names no origin.
 func TestAnswerRequestCallers(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	_, claimed := answerWalk(t, userID, nodeID)
@@ -292,7 +292,7 @@ func TestAnswerRequestCallers(t *testing.T) {
 		{"the node, local origin", claimed, nodeID, query(astral.OriginLocal), true},
 		{"the user, local origin", claimed, userID, query(astral.OriginLocal), true},
 		{"the user, network origin", claimed, userID, query(astral.OriginNetwork), false},
-		{"the node, mcp origin", claimed, nodeID, query(astral.OriginMCP), false},
+		{"the node, unknown origin", claimed, nodeID, query("new"), false},
 		{"the user, unmarked context", claimed, userID, astral.NewContext(nil), false},
 		{"an outsider, local origin", claimed, astral.GenerateIdentity(), query(""), false},
 		{"nil, local origin", claimed, nil, query(""), false},

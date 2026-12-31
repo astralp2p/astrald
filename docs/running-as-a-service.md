@@ -124,7 +124,6 @@ Default transports bind all interfaces.
 | 8822 | UDP | `ether` LAN discovery; off with `listen: false` in `<root>/config/ether.yaml` |
 | 8625 | TCP 127.0.0.1 | local apphost API |
 | 8624 | TCP 127.0.0.1 | apphost HTTP API |
-| 8626 | TCP 127.0.0.1 | MCP server |
 
 [Node Exposure](https://github.com/astralp2p/astral-docs/blob/master/topics/node-exposure.md)
 in astral-docs states who reaches each surface and the setting that closes it.

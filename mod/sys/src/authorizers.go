@@ -4,8 +4,6 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/dir"
-	"github.com/astralp2p/astral-go/api/mcp"
-	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/tree"
 	"github.com/astralp2p/astral-go/api/user"
@@ -24,8 +22,6 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*apphost.ManageTokenAction](mod.isLocalManager),
 		authmod.Func[*apphost.ManageHandlerAction](mod.isLocalManager),
 		authmod.Func[*apphost.CancelQueryAction](mod.isLocalManager),
-		authmod.Func[*mcp.ManageAgentAction](mod.isLocalManager),
-		authmod.Func[*messaging.ManageMailboxAction](mod.isLocalManager),
 		authmod.Func[*authapi.ManageAuthorizerAction](mod.isLocalManager),
 		authmod.Func[*user.AnswerRequestAction](mod.isLocalManager),
 		authmod.Func[*vfs.ManageAction](mod.isManager),

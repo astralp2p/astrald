@@ -10,7 +10,7 @@ from pathlib import Path
 
 import astral
 
-from lib.nodeconfig import NodePorts, module_configs, render, serves_mcp
+from lib.nodeconfig import NodePorts, module_configs, render
 
 # startup line prints the identity in parens; astrald's earliest lines are
 # raw %v dumps, so the hex can carry internal padding: "( <66-hex> )"
@@ -51,7 +51,6 @@ class LocalNode:
         self.token = secrets.token_hex(16)
         # overrides: module -> keys, the world's [config.<name>.*] for this node
         self.configs = module_configs(ports, self.token, overrides)
-        self.serves_mcp = serves_mcp(self.configs)
         self.identity = None
         self.proc = None
         self.restarts = 0

@@ -70,20 +70,6 @@ var opActions = map[string][]string{
 
 	"log.listen": {"log.ListenAction"},
 
-	"mcp.agent":        {"mcp.SeeAgentAction"},
-	"mcp.create_agent": {"mcp.ManageAgentAction"},
-	"mcp.delete_agent": {"mcp.ManageAgentAction"},
-	"mcp.list_agents":  {"mcp.ManageAgentAction"},
-
-	"messaging.archive":        {"messaging.HostedMailboxRole"},
-	"messaging.create_mailbox": {"messaging.ManageMailboxAction"},
-	"messaging.delete_mailbox": {"messaging.ManageMailboxAction"},
-	"messaging.list_messages":  {"messaging.HostedMailboxRole", "messaging.ReadMailboxAction"},
-	"messaging.mailbox":        {"messaging.SeeMailboxAction"},
-	"messaging.read_messages":  {"messaging.HostedMailboxRole", "messaging.ReadMailboxAction"},
-	"messaging.send_message":   {"messaging.HostedMailboxRole", "messaging.SendMessageAction"},
-	"messaging.wait":           {"messaging.HostedMailboxRole"},
-
 	"nat.list_holes":        {"nat.SeeHolesAction"},
 	"nat.node_consume_hole": {"nat.PunchAction", "nat.TraverseAction"},
 	"nat.node_punch":        {"nat.TraverseAction"},
