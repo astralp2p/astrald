@@ -25,7 +25,7 @@ type watchStream struct {
 // openWatchStream opens a stream on the VFS for a caller that may read path, or the whole VFS when path is empty. The
 // caller closes it.
 //
-// why a path: the evaluator of a VFS may allow a caller some paths only.
+// why a path: an external authorizer of the auth module may allow a caller some paths only.
 // note: path limits no watch. Each add_watch asks for its own path.
 func (v *vfs) openWatchStream(ctx *astral.Context, path string) (*watchStream, error) {
 	vol, err := v.volume(ctx, readAt(path))
@@ -42,7 +42,7 @@ func (v *vfs) openWatchStream(ctx *astral.Context, path string) (*watchStream, e
 	defer unlock()
 
 	watches, _ := v.mod.vfsWatches.Set(vol.ID, newVFSWatches())
-	// why a limit per caller: one caller must not take every place from the peers that sync from this VFS.
+	// why a limit per caller: one caller must not take every place from the other readers of this VFS.
 	// why not for the VFS identity: the places are its own.
 	caller := v.caller.String()
 	if watches.streams >= v.mod.config.WatchInstanceLimit ||

@@ -10,7 +10,7 @@ node3 the entry. Claims:
 - node3 was restarted exactly once;
 - node1, node2 and node3 each hold, within CONVERGE seconds of the oracle's
   start, one expel request filed by node1 for the throwaway identity, read
-  with the node's own token through `user.follow_swarm_state` and
+  with the node's own token through `user.follow_swarmstate` and
   `objects.load` (`lib/swarmstate.py`);
 - the three hold the same entry.
 """
@@ -34,7 +34,7 @@ async def until_held(node: dict, filer: str, subject: str,
     at least once.
 
     why the refusals: SeeSwarm refuses a node until it has loaded its active
-    contract (mod/user authorizers), and user.follow_swarm_state does not wait
+    contract (mod/user authorizers), and user.follow_swarmstate does not wait
     for it, so node3's first reads after its start may be refused.
     """
     held, refused = {}, None

@@ -57,14 +57,11 @@ func (mod *Module) vfsOf(caller, vfsID *astral.Identity, name string) *vfs {
 	return &vfs{mod: mod, caller: caller, id: vfsID, name: name}
 }
 
-// volume checks want with the auth module, or else the evaluator of the VFS, then checks the name and finds the
-// VFS, in the order of VFS 6, section 6. It creates a VFS that does not exist when the caller names its own and may
-// create it (isHosted).
-// why: the evaluator is asked here about the caller, never in the auth walk, which would ask it about an issuer.
+// volume checks want with the auth module, then checks the name and finds the VFS, in the order of VFS 6, section 6.
+// It creates a VFS that does not exist when the caller names its own and may create it (isHosted).
 // why: the name is checked after the access, so a caller without access learns nothing about it.
 func (v *vfs) volume(ctx *astral.Context, want access) (*dbVolume, error) {
-	action := want.action(v.caller, v.id, v.name)
-	if !v.mod.Auth.Authorize(ctx, action) && !v.askEvaluator(ctx, action) {
+	if !v.mod.Auth.Authorize(ctx, want.action(v.caller, v.id, v.name)) {
 		return nil, vfsapi.ErrNotPermitted
 	}
 	if err := vfsapi.ValidateVFSName(v.name); err != nil {

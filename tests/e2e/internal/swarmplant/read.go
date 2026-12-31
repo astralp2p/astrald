@@ -11,21 +11,23 @@ import (
 )
 
 // Set returns the entries the set of n holds, by entry ID, as n answers its
-// swarm state follow and vfs.read. n answers a caller of the swarm alone.
+// swarm state follow and vfs.read. The caller must be one that n lets read its
+// VFS swarmstate, such as the node itself or the User.
 func (n *Node) Set(ctx *astral.Context) (map[string]astral.Object, error) {
 	return ReadSet(ctx, n.Client)
 }
 
 // ReadSet returns the entries the set of the node c reaches holds, by entry
 // ID: the refs its follow lists, each read with vfs.read of its path as the
-// caller of c. An entry the node lists and does not serve is left out.
+// caller of c. An entry the node lists and does not serve is left out, so the
+// set is empty for a caller that may not read the VFS swarmstate.
 func ReadSet(ctx *astral.Context, c *astrald.Client) (map[string]astral.Object, error) {
 	refs, err := listSet(ctx, c)
 	if err != nil {
 		return nil, err
 	}
 
-	files := vfsclient.New(nil, c)
+	files := vfsclient.New(nil, c).WithName(user.SwarmStateVFS)
 	set := make(map[string]astral.Object, len(refs))
 	for _, ref := range refs {
 		data, err := files.Read(ctx, c.HostID(), ref.Path(), 0, 0)
@@ -54,7 +56,7 @@ func (n *Node) Held(ctx *astral.Context, id *astral.ObjectID) (bool, error) {
 // listSet returns the refs the follow of the node c reaches lists, up to its
 // snapshot's end.
 func listSet(ctx *astral.Context, c *astrald.Client) ([]*user.SwarmStateRef, error) {
-	ch, errp := userclient.New(nil, c).FollowSwarmState(ctx, false)
+	ch, errp := userclient.New(nil, c).FollowSwarmstate(ctx, false)
 	var refs []*user.SwarmStateRef
 	for ref := range ch {
 		refs = append(refs, ref)

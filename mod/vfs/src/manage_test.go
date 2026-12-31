@@ -55,11 +55,6 @@ func (a *manageAuth) Authorize(ctx *astral.Context, action authapi.Authorizable)
 	return false
 }
 
-// NewAuthorizeAsk answers an asker that refuses every question.
-func (a *manageAuth) NewAuthorizeAsk(string, time.Duration) (authapi.AuthorizeAsk, error) {
-	return &fakeEvaluator{}, nil
-}
-
 // manageFixture is a module with one user, one clause holder and a manage-aware auth module.
 type manageFixture struct {
 	mod    *Module

@@ -1,6 +1,7 @@
 package user
 
 import (
+	"maps"
 	"testing"
 	"time"
 
@@ -63,8 +64,9 @@ func checkReads(t *testing.T, authority *authsrc.Module, who string, actor, vfsI
 // trusted member read objects and every VFS, and write none. A contract the
 // user, a manager or a trusted member signs passes the reads it carries on to
 // its subject through the trusted member role, the VFS read for the VFS it
-// lists alone, and no write. A member and an outsider read nothing, and a
-// member's contract carries nothing.
+// lists alone. The write passes on from the user alone, for the VFS its
+// contract lists. A member and an outsider read nothing, and a member's
+// contract carries nothing.
 func TestReadsByRole(t *testing.T) {
 	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
 	authority, _ := authWalk(t, userID, nodeID)
@@ -85,11 +87,84 @@ func TestReadsByRole(t *testing.T) {
 	checkReads(t, authority, "a trusted member", trusted, vfsID, true, true, false)
 	checkReads(t, authority, "a member", member, vfsID, false, false, false)
 	checkReads(t, authority, "a manager of another user's swarm", outsider, vfsID, false, false, false)
-	checkReads(t, authority, "the subject of the user's permits", ofUser, vfsID, true, true, false)
+	checkReads(t, authority, "the subject of the user's permits", ofUser, vfsID, true, true, true)
+	checkReads(t, authority, "the subject of the user's permits, on a VFS they do not list", ofUser, astral.GenerateIdentity(), true, false, false)
 	checkReads(t, authority, "the subject of a manager's permits", ofManager, vfsID, true, true, false)
 	checkReads(t, authority, "the subject, on a VFS its permits do not list", ofManager, astral.GenerateIdentity(), true, false, false)
 	checkReads(t, authority, "the subject of a trusted member's permits", ofTrusted, vfsID, true, true, false)
 	checkReads(t, authority, "the subject of a member's permits", ofMember, vfsID, false, false, false)
+}
+
+// TestUserWritePassesDownOneChain: a write the user lends to a host, delegable
+// one hop, passes on to the app the host names and to nobody the app names. A
+// delegable write contract of this node, a manager, a trusted member or a member gives
+// its subject no write.
+func TestUserWritePassesDownOneChain(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, _ := authWalk(t, userID, nodeID)
+	host, app, other, vfsID := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	seedMember(t, authority, userID, host, time.Hour)
+	indexReads(t, authority, userID, host, vfsID, 1)
+	indexReads(t, authority, host, app, vfsID, 0)
+	indexReads(t, authority, app, other, vfsID, 0)
+
+	writes := func(actor, vfs *astral.Identity) bool {
+		return authority.Authorize(astral.NewContext(nil), &vfsapi.WriteAction{Check: authapi.NewCheck(actor), VFSID: vfs})
+	}
+	if !writes(host, vfsID) || !writes(app, vfsID) {
+		t.Error("the host or its app may not write the VFS the user lent; want both to")
+	}
+	if writes(app, astral.GenerateIdentity()) {
+		t.Error("the app writes a VFS the user did not lend")
+	}
+	if writes(other, vfsID) {
+		t.Error("the app passed the write on")
+	}
+
+	manager, trusted, member := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	seedMember(t, authority, userID, nodeID, time.Hour, managerRole)
+	seedMember(t, authority, userID, manager, time.Hour, managerRole)
+	seedMember(t, authority, userID, trusted, time.Hour, trustedRole)
+	seedMember(t, authority, userID, member, time.Hour)
+	for name, issuer := range map[string]*astral.Identity{
+		"this node": nodeID, "a manager": manager, "a trusted member": trusted, "a member": member,
+	} {
+		subject := astral.GenerateIdentity()
+		indexReads(t, authority, issuer, subject, vfsID, 1)
+		if writes(subject, vfsID) {
+			t.Errorf("the subject of a contract of %s writes the VFS", name)
+		}
+	}
+}
+
+// TestTheUserIssuesFourActions: of the actions the module has a row for, the
+// user passes on by contract the three reads of a trusted member and the VFS
+// write. Every other row answers for the user as the caller alone.
+func TestTheUserIssuesFourActions(t *testing.T) {
+	userID, nodeID := astral.GenerateIdentity(), astral.GenerateIdentity()
+	authority, mod := authWalk(t, userID, nodeID)
+
+	issued := map[string]bool{}
+	for _, h := range mod.Authorizers() {
+		action, ok := astral.New(h.ActionType()).(authapi.Authorizable)
+		if !ok {
+			t.Fatalf("%v is no action", h.ActionType())
+		}
+		if _, role := action.(authapi.Role); role {
+			continue
+		}
+		action.SetActor(userID)
+		if authority.AuthorizeIssuer(astral.NewContext(nil), action) {
+			issued[h.ActionType()] = true
+		}
+	}
+	want := map[string]bool{
+		readObjectType: true, searchObjectType: true,
+		vfsapi.ReadAction{}.ObjectType(): true, vfsapi.WriteAction{}.ObjectType(): true,
+	}
+	if !maps.Equal(issued, want) {
+		t.Errorf("the user issues %v; want %v", issued, want)
+	}
 }
 
 // TestTrustedMemberReadsRepositoryObjects: the user, a trusted member and a

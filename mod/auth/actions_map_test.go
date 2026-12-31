@@ -25,6 +25,7 @@ func TestFuncActionType(t *testing.T) {
 		want string
 	}{
 		{"SudoAction", Func[*shell.SudoAction](anyone).ActionType(), "mod.shell.sudo_action"},
+		{"Delegable SudoAction", Delegable[*shell.SudoAction](anyone).ActionType(), "mod.shell.sudo_action"},
 		{"OpenShellAction", Func[*shell.OpenShellAction](anyone).ActionType(), shell.OpenShellAction{}.ObjectType()},
 	}
 
@@ -66,6 +67,18 @@ func TestFuncAuthorizeRefusesAnotherActionType(t *testing.T) {
 	}
 	if *calls != 0 {
 		t.Fatalf("wrapped func called %d times for another action type, want 0", *calls)
+	}
+}
+
+func TestDelegableRefusesAnotherActionType(t *testing.T) {
+	h := Delegable[*shell.SudoAction](anyone)
+	id := astral.GenerateIdentity()
+
+	if !h.Authorize(astral.NewContext(nil), &shell.SudoAction{Check: auth.NewCheck(id)}) {
+		t.Error("Authorize(SudoAction) = false, want true")
+	}
+	if h.Authorize(astral.NewContext(nil), &shell.OpenShellAction{Check: auth.NewCheck(id)}) {
+		t.Error("Authorize(OpenShellAction) = true, want false")
 	}
 }
 

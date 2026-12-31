@@ -2,7 +2,7 @@
 
 An app on a member node files `apphost.raise_app_request`, the request reaches every
 member's swarm state, only a swarm manager's answer is admitted, the app reads the
-answer through `user.follow_swarm_state`, and the op refuses what it must.
+answer through `user.follow_swarmstate`, and the op refuses what it must.
 
 - **after** `swarm-roster-sync` (node1, the User's key node and the swarm manager from
   `user.bootstrap`; node2 and node3, members with no power) · **destroys** `true`: the

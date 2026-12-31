@@ -120,8 +120,8 @@ func TestCopiesConvergeToUnionAfterRestart(t *testing.T) {
 }
 
 // TestFetchOnlyMissing: node c holds some entries of node a before the two
-// link. user.follow_swarm_state of a lists every entry, and c reads from a
-// with vfs.read the entries it lacks and no other.
+// link. user.follow_swarmstate of a lists every entry, and c reads from a
+// with user.get_swarm_entry the entries it lacks and no other.
 //
 // why two nodes: c could ask a second peer for an entry while the answer of
 // the first is on its way, so the count would depend on timing.
@@ -269,7 +269,7 @@ func requireEntryNotListed(t *testing.T, from, to *nodetest.Node, id *astral.Obj
 
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
-	refs, errp := clientTo(from, to).FollowSwarmState(ctx, false)
+	refs, errp := clientTo(from, to).FollowSwarmstate(ctx, false)
 	for ref := range refs {
 		if ref.ID.IsEqual(id) {
 			t.Errorf("%v lists %v", to.Identity(), id)

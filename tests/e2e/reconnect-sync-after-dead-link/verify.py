@@ -9,7 +9,7 @@ timeout; the SwarmState follow of node1 that the dead link carried ended with it
 and reopened over the new link, which carried the app's hosted identity contract
 to node2. The oracle reads the driver's facts, checks in node1's log that the
 black-holed link closed on its ping timeout, and asks node2 for the hosts of the
-app and for its SwarmState (`user.follow_swarm_state`).
+app and for its SwarmState (`user.follow_swarmstate`).
 """
 import asyncio
 

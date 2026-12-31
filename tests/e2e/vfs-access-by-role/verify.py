@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Oracle: an app reads the VFS entries that concern it and the VFS it owns,
-and no other app's; the User and a manager node read every VFS and the owner
+"""Oracle: an app reads the VFS it owns and no other, and the entries of
+SwarmState that concern it with `user.get_swarm_entry` alone; the User and a manager node read every VFS and the owner
 alone writes.
 
 First the VFS of app1 before app1 used it: there was none. Then the matrix the
@@ -10,7 +10,7 @@ lost route. A refused write may read `reset` (see lib/vfsops.py); that one is
 judged by state.
 
 Then what the allowed calls answered: a read of an entry file hashes to the ID
-its path names, a read of a file is the content its owner wrote, and each
+its path names, the op answers an app the entry the User holds, a read of a file is the content its owner wrote, and each
 listing names the owner's file.
 
 Last the state, measured by the oracle as the User and never taken from the
@@ -47,8 +47,9 @@ def contract() -> dict:
     the owner of a VFS reads and writes it (OwnerRole), the User and the node
     read and write any VFS, and the node's manager and every trusted member
     read any VFS and write none (mod/user/src/authorizers.go). An app is the
-    owner of its own VFS alone; for the entries of node1's SwarmState it holds
-    SeeSwarm for the entries that concern it, and no listing."""
+    owner of its own VFS alone, so it reads no file of node1's VFS
+    `swarmstate`. It holds SeeSwarm for the entries that concern it, which is
+    what `user.get_swarm_entry` asks."""
     want = {}
     for a in APPS:
         other = "app2" if a == "app1" else "app1"
@@ -56,7 +57,8 @@ def contract() -> dict:
         want[f"{a}.ls.swarmstate"] = DENY
         for entry, apps in CONCERNS.items():
             for op in ("read", "stat"):
-                want[f"{a}.{op}.{entry}"] = ALLOW if a in apps else DENY
+                want[f"{a}.{op}.{entry}"] = DENY
+            want[f"{a}.entry.{entry}"] = ALLOW if a in apps else DENY
         for op in ("ls", "read", "stat"):
             want[f"{a}.{op}.own"] = ALLOW
             want[f"{a}.{op}.other"] = DENY
@@ -104,8 +106,6 @@ def check_matrix(matrix: dict, facts: dict) -> None:
     # a refused read is a refusal and not a missing path: its stat says why
     for a in APPS:
         for entry in CONCERNS:
-            if a in CONCERNS[entry]:
-                continue
             assert matrix[f"{a}.stat.{entry}"]["detail"] == vfsops.NOT_PERMITTED
 
     # what the allowed calls answered
@@ -118,8 +118,8 @@ def check_matrix(matrix: dict, facts: dict) -> None:
             entry = facts["entries"][target]["id"]
             if op == "read":
                 assert r["id"] == entry, f"{call}: the bytes hash to {r['id']}, not the entry {entry}"
-            if op == "stat":
-                assert r["id"] == entry and not r["folder"], f"{call}: {r}"
+            if op == "entry":
+                assert r["doc"] == facts["entries"][target]["doc"], f"{call}: {r['doc']}"
         elif op == "write" and target == "own":
             assert r["id"] == str(object_id_of_bytes(files[asker]["data"].encode())), (
                 f"{call}: the file holds other content than {asker} wrote")
@@ -194,8 +194,8 @@ async def main():
     await check_state(doc["nodes"], facts)
     resets = sum(r["outcome"] == "reset" for r in facts["matrix"].values())
     print(f"oracle: {len(facts['matrix'])} calls read as the contract says; an app reads "
-          "its own VFS and the entries of SwarmState that concern it and no other "
-          "app's, the User and node1 read and write app1's VFS, the manager node "
+          "its own VFS and no other, and the entries of SwarmState that concern it "
+          "with user.get_swarm_entry alone, the User and node1 read and write app1's VFS, the manager node "
           f"reads app3's and writes none, the Member neither; no refused write left "
           f"a file ({resets} resets judged by that state); the oracle's own probes agree")
 

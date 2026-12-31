@@ -48,3 +48,18 @@ func (typedFunc[T]) ActionType() string {
 	}
 	return reflect.New(t).Interface().(auth.Authorizable).ObjectType()
 }
+
+// Delegable authorizes T with p for the caller and for the issuer of a contract, at any hop.
+// note: every actor p accepts can lend T by contract, and T counts as its own when it approves a request.
+func Delegable[T auth.Authorizable](p func(*astral.Context, auth.Authorizable) bool) TypedHandler {
+	return delegableFunc[T](p)
+}
+
+type delegableFunc[T auth.Authorizable] func(*astral.Context, auth.Authorizable) bool
+
+func (f delegableFunc[T]) Authorize(ctx *astral.Context, action auth.Authorizable) bool {
+	t, ok := action.(T)
+	return ok && f(ctx, t)
+}
+
+func (delegableFunc[T]) ActionType() string { return typedFunc[T](nil).ActionType() }

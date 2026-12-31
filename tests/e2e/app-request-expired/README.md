@@ -6,8 +6,8 @@ answer to it is refused, while an answer to an open request of the same app is a
 - **after** `adopt-node` (node1, the User's key node and the swarm manager, and node2, a
   member) · **restart** `node2` · **destroys** `true`: the scene adds a member and an app
   to the swarm.
-- **driver** `script.py` with the Go program `driver/` — plants into node2's
-  `/swarmstate` folder, with `vfs.write` as the holder of node2's token: a Membership of a
+- **driver** `script.py` with the Go program `driver/` — plants into node2's VFS
+  `swarmstate`, with `vfs.write` as the holder of node2's token: a Membership of a
   throwaway host (signed by the User, through node1's token, and by the host), the
   hosting contract of the host to a throwaway app, and two requests the app files for
   node1, one filed 90 minutes ago and one filed now. The runner restarts node2, so its

@@ -9,13 +9,13 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-type opFollowSwarmStateArgs struct {
+type opFollowSwarmstateArgs struct {
 	Follow bool
 	In     string
 	Out    string
 }
 
-// OpFollowSwarmState authorizes the caller under SeeSwarm, then streams a
+// OpFollowSwarmstate authorizes the caller under SeeSwarm, then streams a
 // user.SwarmStateRef for each SwarmState entry, terminated by EOS. A hosted
 // app, which SeeSwarm refuses for the whole swarm, gets only the entries it
 // may see, each authorized with its ID, and EOS when it may see none.
@@ -23,11 +23,11 @@ type opFollowSwarmStateArgs struct {
 // caller closes the stream.
 //
 // why the wait for ready first: SeeSwarm needs the active contract and the
-// store needs its files, which Run loads before ready; a caller that asks
+// store needs its files, which Run loads before ready; a follower that asks
 // right after a start is served instead of refused.
 //
 // Design: https://wiki.satforge.dev/doc/sync-swarmstate-between-members-by-pulling-what-is-missing-Pj9gdsrdC0
-func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQuery, args opFollowSwarmStateArgs) (err error) {
+func (mod *Module) OpFollowSwarmstate(ctx *astral.Context, q *routing.IncomingQuery, args opFollowSwarmstateArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
@@ -37,7 +37,9 @@ func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQu
 	// why per entry only for a hosted app: the user and the members are
 	// authorized once per stream, and an app, which sees only the entries that
 	// concern it, once per entry.
-	// why a refusal for any other caller: an eos would read as an empty set.
+	// why a refusal for any other caller: a member refuses a puller until it
+	// learns its membership, and the puller reads the refusal to retry
+	// (shouldReopen), where an eos would read as an empty set.
 	whole := mod.Auth.Authorize(ctx, &user.SeeSwarmAction{Check: auth.NewCheck(q.Caller())})
 	if !whole && !swarmstate.IsHostedApp(mod.swarmState, mod.Identity(), q.Caller()) {
 		return ch.Send(auth.ErrNotPermitted)
