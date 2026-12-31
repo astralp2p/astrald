@@ -5,7 +5,7 @@ and node3, its subject, learns it and leaves the swarm.
 - node1's SwarmState holds exactly one expulsion of node3, issued by the User
   (`mod/user/src/expel.go` Expel adds it);
 - node2's SwarmState holds that same entry within CONVERGE seconds, read with
-  node2's own token through `user.follow_swarm_state`. node1 pushes the ban to
+  node2's own token through `user.follow_swarmstate`. node1 pushes the ban to
   node3 alone, and node2's receiver keeps a pushed ban out of its SwarmState,
   so the entry reached node2 by the SwarmState sync;
 - node3 reads itself `unclaimed` within LEAVE seconds, and its log holds the

@@ -47,7 +47,7 @@ const AbsenceWindowForTest = absenceWindow
 const JoinWaitForTest = joinWait
 
 // ObserveSwarmReadsForTest calls seen with the ID of each entry the puller of
-// the node reads (user.read_swarm_state_entry), before the read.
+// the node reads (user.get_swarm_entry), before the read.
 // note: it replaces a field the pulls read, so a test calls it before the
 // node claims, while no pull runs.
 func (mod *Module) ObserveSwarmReadsForTest(seen func(peer *astral.Identity, id *astral.ObjectID)) {

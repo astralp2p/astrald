@@ -9,13 +9,13 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-type opFollowSwarmStateArgs struct {
+type opFollowSwarmstateArgs struct {
 	Follow bool
 	In     string
 	Out    string
 }
 
-// OpFollowSwarmState authorizes the caller under SeeSwarm, then streams a
+// OpFollowSwarmstate authorizes the caller under SeeSwarm, then streams a
 // user.SwarmStateRef for each SwarmState entry, terminated by EOS. A hosted
 // app, which SeeSwarm refuses for the whole swarm, gets only the entries it
 // may see, each authorized with its ID, and EOS when it may see none; an
@@ -28,7 +28,7 @@ type opFollowSwarmStateArgs struct {
 // right after a start is served instead of refused.
 //
 // Design: https://wiki.satforge.dev/doc/sync-swarmstate-between-members-by-pulling-what-is-missing-Pj9gdsrdC0
-func (mod *Module) OpFollowSwarmState(ctx *astral.Context, q *routing.IncomingQuery, args opFollowSwarmStateArgs) (err error) {
+func (mod *Module) OpFollowSwarmstate(ctx *astral.Context, q *routing.IncomingQuery, args opFollowSwarmstateArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 

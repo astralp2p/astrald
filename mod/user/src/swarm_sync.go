@@ -217,7 +217,7 @@ func (mod *Module) forgetUnlinkedPeer(peer *astral.Identity) {
 }
 
 // newSwarmPuller returns the Puller that copies the entries of peers into
-// store, over user.follow_swarm_state and user.read_swarm_state_entry.
+// store, over user.follow_swarmstate and user.get_swarm_entry.
 func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 	return &swarmsync.Puller{
 		Has: store.Has,
@@ -226,7 +226,7 @@ func (mod *Module) newSwarmPuller(store *swarmstate.Store) *swarmsync.Puller {
 			return pullError(err)
 		},
 		Head:   store.Head,
-		Follow: mod.followSwarmState,
+		Follow: mod.followSwarmstate,
 		Read:   mod.readSwarmEntry,
 		Now:    mod.now,
 		After:  mod.after,
@@ -244,20 +244,20 @@ func pullError(err error) error {
 	return err
 }
 
-// followSwarmState follows the SwarmState of peer (user.follow_swarm_state) as
+// followSwarmstate follows the SwarmState of peer (user.follow_swarmstate) as
 // this node.
 // note: the context identity must be the node too, or the link relays for the
 // caller (core/router_adapter.go).
-func (mod *Module) followSwarmState(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
+func (mod *Module) followSwarmstate(ctx *astral.Context, peer *astral.Identity) (<-chan *user.SwarmStateRef, *error) {
 	self := mod.node.Identity()
-	return userClient.New(peer, core.NewClientAs(mod.node, self)).FollowSwarmState(ctx.WithIdentity(self), true)
+	return userClient.New(peer, core.NewClientAs(mod.node, self)).FollowSwarmstate(ctx.WithIdentity(self), true)
 }
 
 // readSwarmEntry reads the entry ref names from peer
-// (user.read_swarm_state_entry) as this node.
+// (user.get_swarm_entry) as this node.
 func (mod *Module) readSwarmEntry(ctx *astral.Context, peer *astral.Identity, ref *user.SwarmStateRef) (astral.Object, error) {
 	self := mod.node.Identity()
-	entry, err := userClient.New(peer, core.NewClientAs(mod.node, self)).ReadSwarmStateEntry(ctx.WithIdentity(self), ref.ID)
+	entry, err := userClient.New(peer, core.NewClientAs(mod.node, self)).GetSwarmEntry(ctx.WithIdentity(self), ref.ID)
 	if err != nil {
 		return nil, err
 	}

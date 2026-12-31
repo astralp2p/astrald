@@ -6,7 +6,7 @@ only if the swarm carried node3's membership and endpoint to its sibling
 (astral-docs user-and-swarm.md "Swarm"):
 
 - node2's SwarmState holds node1's membership of node3, read through
-  `user.follow_swarm_state`: the entry reached node2 by SwarmState sync alone;
+  `user.follow_swarmstate`: the entry reached node2 by SwarmState sync alone;
 - node2's swarm_status lists node3 as linked, and node2's nodes.links holds a
   link to node3;
 - node3 is claimed under node1's membership, which the User's roots;

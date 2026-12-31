@@ -34,7 +34,7 @@ def proposing(script):
         "ProposedBy": CARRIER}, "ProposedBySig": {}})
 
     def node(qs):
-        if qs.startswith("user.follow_swarm_state"):
+        if qs.startswith("user.follow_swarmstate"):
             return [envelope("mod.user.swarm_state_ref", {"ID": PROPOSAL, "Kind": joinreq.PROPOSAL}),
                     jsonops.EOS]
         if qs.startswith("objects.load"):
@@ -77,7 +77,7 @@ class TestAdmit(Dialling, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.queries(self.joiner["endpoint"]),
                          [f"user.join?node={CARRIER}&powers=manage_user_data&out=json"])
         self.assertEqual(self.queries(self.carrier["endpoint"]),
-                         ["user.swarm_requests?out=json", "user.follow_swarm_state?out=json",
+                         ["user.swarm_requests?out=json", "user.follow_swarmstate?out=json",
                           f"objects.load?id={PROPOSAL}&out=json",
                           f"user.answer_request?id={REQUEST}&answer=approve&as=user&out=json"])
         self.assertEqual({(e, t) for e, t, _ in self.dialled},

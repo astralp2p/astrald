@@ -16,7 +16,7 @@ whatever role it holds. It approves one only through `user.answer_request`.
   request node2 filed under the name, `fulfilled`, holding the SHA-256 of the
   nonce. Then on node1 and on node2, with each node's token: once node1 holds
   the request and its result, and 5 s more, the SwarmState of each
-  (`user.follow_swarm_state`, then `objects.load` per entry) holds an Approval
+  (`user.follow_swarmstate`, then `objects.load` per entry) holds an Approval
   of the request signed by node2 and none signed by node1, and one contract
   that names it, the hosted identity contract node2 issued the app.
 

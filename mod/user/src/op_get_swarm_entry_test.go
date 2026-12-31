@@ -19,8 +19,8 @@ func readEntry(t *testing.T, mod *Module, id *astral.ObjectID) []astral.Object {
 	t.Helper()
 
 	caller := astral.GenerateIdentity()
-	q := query.New(caller, caller, user.OpReadSwarmStateEntry+"?id="+id.String(), nil)
-	objs, err := routeOp(t, mod.OpReadSwarmStateEntry, q, "", nil)
+	q := query.New(caller, caller, user.OpGetSwarmEntry+"?id="+id.String(), nil)
+	objs, err := routeOp(t, mod.OpGetSwarmEntry, q, "", nil)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -32,7 +32,7 @@ func readEntry(t *testing.T, mod *Module, id *astral.ObjectID) []astral.Object {
 func readBatch(t *testing.T, mod *Module, ids ...*astral.ObjectID) []astral.Object {
 	t.Helper()
 
-	op, err := routing.NewOp(mod.OpReadSwarmStateEntry)
+	op, err := routing.NewOp(mod.OpGetSwarmEntry)
 	if err != nil {
 		t.Fatalf("new op: %v", err)
 	}
@@ -44,7 +44,7 @@ func readBatch(t *testing.T, mod *Module, ids ...*astral.ObjectID) []astral.Obje
 
 	caller := astral.GenerateIdentity()
 	w := &answerWriter{}
-	requester, err := op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, user.OpReadSwarmStateEntry, nil)), w)
+	requester, err := op.RouteQuery(ctx, astral.Launch(query.New(caller, caller, user.OpGetSwarmEntry, nil)), w)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestReadRefusesCallerWithoutSeeSwarm(t *testing.T) {
 	caller := astral.GenerateIdentity()
 
 	for name, args := range map[string]string{"one entry": "?id=" + mustID(t, entry).String(), "a batch": ""} {
-		objs, err := routeOp(t, mod.OpReadSwarmStateEntry, query.New(caller, caller, user.OpReadSwarmStateEntry+args, nil), "", nil)
+		objs, err := routeOp(t, mod.OpGetSwarmEntry, query.New(caller, caller, user.OpGetSwarmEntry+args, nil), "", nil)
 		if err != nil {
 			t.Fatalf("%v: route: %v", name, err)
 		}
@@ -162,16 +162,16 @@ func TestReadRefusesCallerWithoutSeeSwarm(t *testing.T) {
 	}
 }
 
-// TestReadSwarmStateEntryIsMounted: the module serves the op under the name
+// TestGetSwarmEntryIsMounted: the module serves the op under the name
 // the astral-go client queries.
-func TestReadSwarmStateEntryIsMounted(t *testing.T) {
+func TestGetSwarmEntryIsMounted(t *testing.T) {
 	mod := &Module{}
 	if err := mod.router.AddStructPrefix(mod, "Op"); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
-	name, ok := strings.CutPrefix(user.OpReadSwarmStateEntry, usermod.ModuleName+".")
+	name, ok := strings.CutPrefix(user.OpGetSwarmEntry, usermod.ModuleName+".")
 	if !ok || !mod.router.HasRoute(name) {
-		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, user.OpReadSwarmStateEntry)
+		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, user.OpGetSwarmEntry)
 	}
 }

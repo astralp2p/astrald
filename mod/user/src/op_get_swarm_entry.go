@@ -14,14 +14,14 @@ import (
 // not hold.
 var ErrEntryNotFound = errors.New("swarm state entry not found")
 
-type opReadSwarmStateEntryArgs struct {
+type opGetSwarmEntryArgs struct {
 	ID       *astral.ObjectID
 	Unparsed bool
 	In       string
 	Out      string
 }
 
-// OpReadSwarmStateEntry authorizes the caller under SeeSwarm, then answers
+// OpGetSwarmEntry authorizes the caller under SeeSwarm, then answers
 // entries of SwarmState. With an id it authorizes that entry and answers it.
 // Without one it authorizes the whole swarm, reads IDs until eos and answers
 // one entry or one error per ID, in order, as objects.load does.
@@ -31,7 +31,7 @@ type opReadSwarmStateEntryArgs struct {
 // why the wait for ready first: SeeSwarm needs the active contract and the
 // index needs the store's files, which Run loads before ready; a puller that
 // asks right after a start is served instead of refused.
-func (mod *Module) OpReadSwarmStateEntry(ctx *astral.Context, q *routing.IncomingQuery, args opReadSwarmStateEntryArgs) (err error) {
+func (mod *Module) OpGetSwarmEntry(ctx *astral.Context, q *routing.IncomingQuery, args opGetSwarmEntryArgs) (err error) {
 	ch := q.Accept(channel.WithFormats(args.In, args.Out), channel.AllowUnparsed(args.Unparsed))
 	defer ch.Close()
 
@@ -43,14 +43,14 @@ func (mod *Module) OpReadSwarmStateEntry(ctx *astral.Context, q *routing.Incomin
 	}
 
 	if args.ID != nil {
-		return ch.Send(mod.readSwarmStateEntry(args.ID))
+		return ch.Send(mod.getSwarmEntry(args.ID))
 	}
 
-	return channel.Batch(ch, mod.readSwarmStateEntry, channel.WithContext(ctx))
+	return channel.Batch(ch, mod.getSwarmEntry, channel.WithContext(ctx))
 }
 
-// readSwarmStateEntry returns the entry with the ID, or ErrEntryNotFound.
-func (mod *Module) readSwarmStateEntry(id *astral.ObjectID) astral.Object {
+// getSwarmEntry returns the entry with the ID, or ErrEntryNotFound.
+func (mod *Module) getSwarmEntry(id *astral.ObjectID) astral.Object {
 	if obj, ok := mod.swarmState.Get(id); ok {
 		return obj
 	}

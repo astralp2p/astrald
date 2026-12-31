@@ -33,7 +33,7 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	store := swarmStoreOf(t, a)
 	want := sortedIDs(store)
 
-	refs, errp := clientTo(b, a).FollowSwarmState(ctx, true)
+	refs, errp := clientTo(b, a).FollowSwarmstate(ctx, true)
 
 	var got []string
 	eos := false
@@ -65,7 +65,7 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 }
 
 // TestMemberReadsEveryEntryOverRealLink: a member that is no trusted member
-// reads each entry a lists with user.read_swarm_state_entry, one at a time and
+// reads each entry a lists with user.get_swarm_entry, one at a time and
 // in a batch.
 func TestMemberReadsEveryEntryOverRealLink(t *testing.T) {
 	a, b := joinedPair(t)
@@ -84,11 +84,11 @@ func TestMemberReadsEveryEntryOverRealLink(t *testing.T) {
 		}
 	}
 	for _, id := range ids {
-		entry, err := client.ReadSwarmStateEntry(ctx, id)
+		entry, err := client.GetSwarmEntry(ctx, id)
 		requireEntry(id, entry, err)
 	}
 	n := 0
-	err := client.ReadSwarmStateEntries(ctx, ids, func(entry astral.Object, err error) {
+	err := client.GetSwarmEntries(ctx, ids, func(entry astral.Object, err error) {
 		requireEntry(ids[n], entry, err)
 		n++
 	})
@@ -149,7 +149,7 @@ func TestMemberReadsSwarmStateOverRealLink(t *testing.T) {
 	defer cancel()
 	store := swarmStoreOf(t, a)
 
-	refs, errp := clientTo(b, a).FollowSwarmState(ctx, false)
+	refs, errp := clientTo(b, a).FollowSwarmstate(ctx, false)
 	n := 0
 	for ref := range refs {
 		data, err := filesClientTo(b, a).Read(ctx, a.Identity(), ref.Path(), 0, 0)
@@ -299,8 +299,8 @@ func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
 }
 
 // requireSwarmOpsRefused fails the test unless the node to refuses the node
-// from user.follow_swarm_state, from vfs.watch of the VFS swarmstate, and from
-// user.read_swarm_state_entry and vfs.read of every entry it holds, over a link
+// from user.follow_swarmstate, from vfs.watch of the VFS swarmstate, and from
+// user.get_swarm_entry and vfs.read of every entry it holds, over a link
 // between the two.
 func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 	t.Helper()
@@ -309,7 +309,7 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 	defer cancel()
 	client := clientTo(from, to)
 
-	ids, errp := client.FollowSwarmState(ctx, false)
+	ids, errp := client.FollowSwarmstate(ctx, false)
 	for id := range ids {
 		t.Errorf("follow on %v sent %v", to.Identity(), id)
 	}
@@ -323,7 +323,7 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 
 	store := swarmStoreOf(t, to)
 	for _, id := range usersrc.SwarmIDsForTest(store) {
-		if got, err := client.ReadSwarmStateEntry(ctx, id); !errors.Is(err, auth.ErrNotPermitted) {
+		if got, err := client.GetSwarmEntry(ctx, id); !errors.Is(err, auth.ErrNotPermitted) {
 			t.Errorf("read entry %v on %v = %v, %v; want %v", id, to.Identity(), got, err, auth.ErrNotPermitted)
 		}
 		entry, _ := store.Get(id)
