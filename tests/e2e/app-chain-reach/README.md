@@ -76,8 +76,8 @@ The provider is private because an open one is shown to every swarm caller.
 
 ## Why the User answers
 
-No node answers a contract request on its own. The host link names its filer with
-delegation 1, so an automatic answer would give node2 a Privileged node's
+With `contract_auto_approve` off, as here, no node answers a contract request on
+its own. The host link names its filer with delegation 1, so an automatic answer would give node2 a Privileged node's
 standing on every node, the User's key object included. The request of node2
 waits for the User, and node1 writes the Approval, the host link and its
 signature when the User asks it to. The in-process tests

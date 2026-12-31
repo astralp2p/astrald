@@ -54,7 +54,13 @@ func (mod *Module) autoAnswer(ctx *astral.Context, v usermod.SwarmView, req *app
 func answeredBy(v usermod.SwarmView, node, swarmUser *astral.Identity, id *astral.ObjectID) bool {
 	return holds(v, func(a *userapi.SignedApproval) bool {
 		return !a.IsNil() && a.Issuer.IsEqual(node) && a.RequestID != nil && a.RequestID.IsEqual(id)
-	}) || holds(v, func(d *userapi.SignedDecline) bool {
+	}) || declinedBy(v, node, swarmUser, id)
+}
+
+// declinedBy reports whether v holds a Decline of the request id that node or
+// swarmUser signed.
+func declinedBy(v usermod.SwarmView, node, swarmUser *astral.Identity, id *astral.ObjectID) bool {
+	return holds(v, func(d *userapi.SignedDecline) bool {
 		return !d.IsNil() && (d.Issuer.IsEqual(node) || d.Issuer.IsEqual(swarmUser)) && d.RequestID != nil && d.RequestID.IsEqual(id)
 	})
 }
