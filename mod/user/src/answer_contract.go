@@ -21,9 +21,8 @@ func contractRequestAction(actor *astral.Identity, id *astral.ObjectID, _ astral
 	return &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(actor), RequestID: id}
 }
 
-// approveContractRequest returns signer's Approval, this node's proposal of
-// the link from signer to the filer, and signer's signature on it, in the
-// order the set admits them.
+// approveContractRequest approves with the link from signer to the filer.
+// why Delegation 1: the filer passes each clause on to the identity r asks for.
 // why the clause check here too: an external authority answers the action without mayApprove.
 // Design: https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, req astral.Object) ([]astral.Object, error) {
@@ -31,17 +30,24 @@ func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Ide
 	if r.IsNil() {
 		return nil, usermod.ErrNotAnswerable
 	}
-	for _, p := range r.Permits {
+	clauses := make([]*authapi.Clause, len(r.Permits))
+	for i, p := range r.Permits {
 		if err := authapi.ValidateClause(p, true); err != nil {
 			return nil, fmt.Errorf("%w: %w", usermod.ErrNoPower, err)
 		}
+		clauses[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
 	}
+	return mod.ApproveWithContract(ctx, signer, id, &authapi.Contract{Subject: r.FiledBy, Clauses: clauses})
+}
 
+// ApproveWithContract returns signer's Approval, this node's proposal of c, and
+// signer's signature on it, in the order the set admits them; see usermod.Module.
+func (mod *Module) ApproveWithContract(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, c *authapi.Contract) ([]astral.Object, error) {
 	out, err := mod.answerOf(ctx, signer, id, true)
 	if err != nil {
 		return nil, err
 	}
-	p, err := mod.proposal(ctx, signer, id, r.ContractRequest)
+	p, err := mod.proposal(ctx, signer, id, c)
 	if err != nil {
 		return nil, err
 	}
@@ -52,18 +58,18 @@ func approveContractRequest(mod *Module, ctx *astral.Context, signer *astral.Ide
 	return append(out, p, s), nil
 }
 
-// proposal returns this node's proposal of the link from signer to the filer
-// of r: the one the set holds, else a new one.
-// why Delegation 1: the filer passes each clause on to the identity r asks for.
-func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, r *userapi.ContractRequest) (*userapi.SignedContractProposal, error) {
+// proposal returns this node's proposal of the contract from signer to the
+// subject of c that carries its clauses: the one the set holds, else a new one.
+func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, c *authapi.Contract) (*userapi.SignedContractProposal, error) {
 	node := mod.node.Identity()
 	if p := proposalOf(mod.swarmState, node, signer, id); p != nil {
 		return p, nil
 	}
 
-	clauses := make([]*authapi.Clause, len(r.Permits))
-	for i, p := range r.Permits {
-		clauses[i] = &authapi.Clause{Type: p.Type, Constraints: p.Constraints, Delegation: 1}
+	req, _ := mod.swarmState.Get(id)
+	filedAt, _, ok := mod.swarmState.Window(req)
+	if !ok {
+		return nil, swarmstate.ErrNoRequest
 	}
 	var until astral.Time
 	if ac := mod.ActiveContract(); ac != nil && signer.IsEqual(node) {
@@ -72,9 +78,9 @@ func (mod *Module) proposal(ctx *astral.Context, signer *astral.Identity, id *as
 	p := &userapi.ContractProposal{
 		Contract: &authapi.Contract{
 			Issuer:    signer,
-			Subject:   r.FiledBy,
-			Clauses:   clauses,
-			ExpiresAt: authmod.ClauseExpiry(r, until),
+			Subject:   c.Subject,
+			Clauses:   c.Clauses,
+			ExpiresAt: authmod.ClauseExpiry(astral.Time(filedAt), until),
 			RequestID: id,
 		},
 		ProposedBy: node,

@@ -4,14 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
-
-// filedAt is a ContractRequest filed at t.
-func filedAt(t time.Time) *user.ContractRequest {
-	return &user.ContractRequest{FiledAt: astral.Time(t)}
-}
 
 // TestChildLinkExpiryNeverExceedsParent: the host → app link takes its expiry
 // from the Privileged node → host link, which takes its own from the
@@ -19,7 +13,7 @@ func filedAt(t time.Time) *user.ContractRequest {
 // host) <= the membership's expiry, whatever the membership's expiry is.
 func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 	filed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
-	req := filedAt(filed)
+	filedAt := astral.Time(filed)
 	full := filed.Add(clauseValidity)
 
 	for _, c := range []struct {
@@ -31,8 +25,8 @@ func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 		{"the membership outlives the validity", astral.Time(full.Add(time.Hour)), full},
 		{"the membership expires first", astral.Time(filed.Add(time.Hour)), filed.Add(time.Hour)},
 	} {
-		parent := ClauseExpiry(req, c.membership)
-		child := ClauseExpiry(req, parent)
+		parent := ClauseExpiry(filedAt, c.membership)
+		child := ClauseExpiry(filedAt, parent)
 		if !parent.Time().Equal(c.want) {
 			t.Errorf("%v: Privileged → host link expires %v; want %v", c.name, parent.Time(), c.want)
 		}
@@ -43,10 +37,6 @@ func TestChildLinkExpiryNeverExceedsParent(t *testing.T) {
 			t.Errorf("%v: Privileged → host link expires %v, after the membership %v", c.name, parent.Time(), m)
 		}
 	}
-
-	if got := ClauseExpiry(nil, astral.Time{}); !got.Time().IsZero() {
-		t.Errorf("no request: expiry %v; want the zero time", got.Time())
-	}
 }
 
 // TestShorterParentCutsChild: a parent link that expires before the request's
@@ -55,7 +45,7 @@ func TestShorterParentCutsChild(t *testing.T) {
 	filed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	parent := astral.Time(filed.Add(30 * 24 * time.Hour))
 
-	child := ClauseExpiry(filedAt(filed), parent)
+	child := ClauseExpiry(astral.Time(filed), parent)
 	if !child.Time().Equal(parent.Time()) {
 		t.Fatalf("host → app link expires %v; want its parent's %v", child.Time(), parent.Time())
 	}

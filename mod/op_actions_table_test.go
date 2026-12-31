@@ -5,10 +5,13 @@ package mod_test
 var opActions = map[string][]string{
 	"apphost.bind":              {"apphost.ManageHandlerAction"},
 	"apphost.cancel":            {"apphost.CancelQueryAction"},
+	"apphost.create_group":      {"apphost.HostedIdentityRole"},
 	"apphost.create_token":      {"apphost.ManageTokenAction"},
 	"apphost.delete_token":      {"apphost.ManageTokenAction"},
 	"apphost.hold_object":       {"apphost.HoldObjectAction"},
 	"apphost.hosts":             {"user.SeeSwarmAction"},
+	"apphost.join_group":        {"apphost.AppGroupMemberRole", "apphost.HostedIdentityRole"},
+	"apphost.list_group":        {"apphost.AppGroupMemberRole", "apphost.HostedIdentityRole"},
 	"apphost.list_held_objects": {"why: lists the caller's own holds"},
 	"apphost.list_tokens":       {"apphost.ManageTokenAction"},
 	"apphost.raise_app_request": {"apphost.HostedIdentityRole"},

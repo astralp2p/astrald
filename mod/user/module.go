@@ -3,6 +3,7 @@ package user
 import (
 	"time"
 
+	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 )
@@ -32,6 +33,12 @@ type Module interface {
 	// IsSwarmMember reports whether id is a current member of the local swarm.
 	// It reports false on an unclaimed node and when the swarm cannot be read.
 	IsSwarmMember(id *astral.Identity) bool
+	// WasSwarmMember reports whether SwarmState holds a membership of id in the
+	// swarm of the current user, one that expired or whose node was expelled
+	// included.
+	// why public: SwarmState may still hold app groups of a former user's swarm,
+	// which mod/apphost leaves out.
+	WasSwarmMember(id *astral.Identity) bool
 	// PushToSiblings sends obj to every linked sibling, each push on its own
 	// and bounded; delivery is best-effort.
 	PushToSiblings(ctx *astral.Context, obj astral.Object)
@@ -98,4 +105,14 @@ type Module interface {
 	// why one function: user.answer_request and the reactors that answer on
 	// their own write the same entries for the same request.
 	AnswerAs(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, approve bool) ([]astral.Object, error)
+	// ApproveWithContract returns the entries that approve the request id as
+	// signer with a contract from signer to c.Subject that carries c.Clauses:
+	// signer's Approval, this node's proposal of the contract, and signer's
+	// signature on it. It sets the other fields of the contract itself, adds no
+	// entry, and returns the entries of an earlier approval when the set holds
+	// them. The subject's signature completes the contract.
+	//
+	// note: it checks no power; an AnswerKind calls it from Approve, once
+	// AnswerAs has checked the action for signer.
+	ApproveWithContract(ctx *astral.Context, signer *astral.Identity, id *astral.ObjectID, c *auth.Contract) ([]astral.Object, error)
 }

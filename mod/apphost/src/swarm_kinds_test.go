@@ -20,8 +20,8 @@ import (
 func TestRegistrationKindDescribesTheRequest(t *testing.T) {
 	var mod Module
 	kinds := mod.SwarmKinds()
-	if len(kinds) != 2 || mod.SwarmResultKinds() != nil {
-		t.Fatalf("kinds %v, result kinds %v; want two request kinds and no result kind", kinds, mod.SwarmResultKinds())
+	if len(kinds) != 3 || len(mod.SwarmResultKinds()) != 1 {
+		t.Fatalf("kinds %v, result kinds %v; want three request kinds and one result kind", kinds, mod.SwarmResultKinds())
 	}
 	k := kinds[0]
 	if k.Type != (apphost.SignedRegisterIdentityRequest{}).ObjectType() || k.Result != usermod.ResultContract || k.Anchor != usermod.AnchorMember {
@@ -114,7 +114,9 @@ func TestAppRequestKindDescribesTheRequest(t *testing.T) {
 // TestAnswerKindsAskTheActionOfTheSigner: an app registration is answered
 // under ApproveAppRegistrationAction of the request and an AppRequest under
 // SwarmManagerRole, each for the signer, and neither kind approves with a
-// function of its own, so AnswerAs writes a plain Approval by the signer.
+// function of its own, so AnswerAs writes a plain Approval by the signer. A
+// request to join an app group is answered under SwarmManagerRole too, and
+// approved with a function of its own.
 func TestAnswerKindsAskTheActionOfTheSigner(t *testing.T) {
 	var mod Module
 	signer, id := astral.GenerateIdentity(), entryID(t, registrationFiledBy(astral.GenerateIdentity()))
@@ -128,7 +130,11 @@ func TestAnswerKindsAskTheActionOfTheSigner(t *testing.T) {
 	if a, ok := appRequest.Action(signer, id).(*userapi.SwarmManagerRole); !ok || !a.Actor().IsEqual(signer) {
 		t.Errorf("app request action %v; want %v for the signer", a, userapi.SwarmManagerRole{}.ObjectType())
 	}
-	if len(kinds) != 2 || registration.Approve != nil || appRequest.Approve != nil {
-		t.Errorf("%d answer kinds, approving with %p and %p; want two with no approve function", len(kinds), registration.Approve, appRequest.Approve)
+	groupJoin := kinds[apphost.SignedAppGroupJoinRequest{}.ObjectType()]
+	if a, ok := groupJoin.Action(signer, id).(*userapi.SwarmManagerRole); !ok || !a.Actor().IsEqual(signer) {
+		t.Errorf("group join action %v; want %v for the signer", a, userapi.SwarmManagerRole{}.ObjectType())
+	}
+	if len(kinds) != 3 || registration.Approve != nil || appRequest.Approve != nil || groupJoin.Approve == nil {
+		t.Errorf("%d answer kinds, approving with %p, %p and %p; want three, the group join alone with a function", len(kinds), registration.Approve, appRequest.Approve, groupJoin.Approve)
 	}
 }

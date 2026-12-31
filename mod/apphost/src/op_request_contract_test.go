@@ -66,6 +66,10 @@ func (u *contractUser) IsSwarmMember(id *astral.Identity) bool {
 	return slices.ContainsFunc(u.members, id.IsEqual)
 }
 
+func (u *contractUser) WasSwarmMember(id *astral.Identity) bool {
+	return id.IsEqual(u.host) || u.IsSwarmMember(id)
+}
+
 func (u *contractUser) SwarmEach(_ *astral.Context, fn func(*astral.ObjectID, astral.Object) bool) error {
 	for _, r := range u.entries() {
 		id, err := astral.ResolveObjectID(r)

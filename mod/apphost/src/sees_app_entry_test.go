@@ -69,6 +69,7 @@ func TestSeesAppEntry(t *testing.T) {
 	}
 	add(request)
 	add(otherRequest)
+	join := add(&apphost.SignedAppGroupJoinRequest{AppGroupJoinRequest: apphost.NewAppGroupJoinRequest(app, requestID), FiledBySig: fakeSig})
 	missing := entryID(t, request.AppRequest)
 	registration := add(registrationFiledBy(app))
 	contractOf := func(issuer, subject *astral.Identity) *authapi.SignedContract {
@@ -93,6 +94,11 @@ func TestSeesAppEntry(t *testing.T) {
 		{"a manager's approval of another app's request", app, add(approvalBy(manager, otherRequestID)), false},
 		{"an approval of a request the set lacks", app, add(approvalBy(manager, missing)), false},
 		{"an approval naming no request", app, add(&userapi.SignedApproval{Approval: &userapi.Approval{Issuer: manager}}), false},
+		{"its own request to join a group", app, join, true},
+		{"another app's request to join a group", other, join, false},
+		{"a manager's decline of its join", app, add(declineBy(manager, join)), true},
+		{"a manager's decline of another app's join", other, add(declineBy(manager, join)), false},
+		{"a non-manager's decline of its join", app, add(declineBy(outsider, join)), false},
 		{"a contract it issued", app, add(contractOf(app, other)), true},
 		{"a contract naming it as subject", app, add(contractOf(owner, app)), true},
 		{"a contract of no concern", app, add(contractOf(owner, other)), false},

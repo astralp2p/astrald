@@ -28,6 +28,8 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.ByRole[*apphost.HostedIdentityRole, *objects.RegisterSearcherAction](),
 		authmod.ByRole[*apphost.HostedIdentityRole, *indexing.RegisterIndexerAction](),
 		authmod.ByRole[*apphost.HostedIdentityRole, *authapi.AskAuthorizationAction](),
+		authmod.ByRole[*user.SwarmManagerRole, *apphost.AppGroupMemberRole](),
+		authmod.Func[*apphost.AppGroupMemberRole](mod.createdGroup),
 		authmod.Func[*user.SeeSwarmAction](mod.seesAppEntry),
 	}
 }
@@ -58,7 +60,7 @@ func (mod *Module) seesAppEntry(ctx *astral.Context, a *user.SeeSwarmAction) boo
 	}
 	obj, _ := mod.User.SwarmGet(a.EntryID)
 	switch e := obj.(type) {
-	case *apphost.SignedAppRequest:
+	case *apphost.SignedAppRequest, *apphost.SignedAppGroupJoinRequest:
 		return concernsApp(e, a.Actor())
 	case *user.SignedApproval:
 		return !e.IsNil() && mod.answerConcernsApp(ctx, e.RequestID, e.Issuer, a.Actor())
@@ -70,8 +72,14 @@ func (mod *Module) seesAppEntry(ctx *astral.Context, a *user.SeeSwarmAction) boo
 	return false
 }
 
-func concernsApp(req *apphost.SignedAppRequest, app *astral.Identity) bool {
-	return !req.IsNil() && (req.FiledBy.IsEqual(app) || req.Subject.IsEqual(app))
+func concernsApp(req astral.Object, app *astral.Identity) bool {
+	switch r := req.(type) {
+	case *apphost.SignedAppRequest:
+		return !r.IsNil() && (r.FiledBy.IsEqual(app) || r.Subject.IsEqual(app))
+	case *apphost.SignedAppGroupJoinRequest:
+		return !r.IsNil() && r.FiledBy.IsEqual(app)
+	}
+	return false
 }
 
 // why the role at read time: an answer of an issuer that lost the manager role, or was expelled, stops being seen.
@@ -79,8 +87,7 @@ func (mod *Module) answerConcernsApp(ctx *astral.Context, id *astral.ObjectID, i
 	if id == nil {
 		return false
 	}
-	obj, _ := mod.User.SwarmGet(id)
-	req, ok := obj.(*apphost.SignedAppRequest)
-	return ok && concernsApp(req, app) &&
+	req, _ := mod.User.SwarmGet(id)
+	return concernsApp(req, app) &&
 		(issuer.IsEqual(mod.User.Identity()) || mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(issuer)}}))
 }

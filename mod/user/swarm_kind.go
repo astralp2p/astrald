@@ -95,7 +95,8 @@ type SwarmResultKind struct {
 	// local config, and answers SwarmNotYet while an entry it rests on is
 	// missing.
 	Admit func(set SwarmSet, swarmUser *astral.Identity, result astral.Object) SwarmVerdict
-	// Ends returns the entry ID of the request the result ends, or nil.
+	// Ends returns the entry ID of the request the result ends, or nil. A kind
+	// that always returns nil is a record that ends no request.
 	//
 	// note: a result names no party the user module checks, so Admit checks
 	// who may end the request.

@@ -14,20 +14,23 @@ import (
 var _ usermod.SwarmKindProvider = &Module{}
 
 // SwarmKinds returns the request kinds this module owns: an app's
-// registration request and an app's AppRequest.
+// registration request, an app's AppRequest and an app's request to join an
+// app group.
 func (mod *Module) SwarmKinds() []usermod.SwarmKind {
-	return []usermod.SwarmKind{registrationKind, appRequestKind}
+	return []usermod.SwarmKind{registrationKind, appRequestKind, groupJoinKind}
 }
 
-// SwarmResultKinds returns no kind: a contract ends a registration, and
-// nothing ends an AppRequest.
+// SwarmResultKinds returns the app group, a record that ends no request. A
+// contract ends a registration and a request to join a group, and nothing ends
+// an AppRequest.
 func (mod *Module) SwarmResultKinds() []usermod.SwarmResultKind {
-	return nil
+	return []usermod.SwarmResultKind{appGroupKind}
 }
 
 // AnswerKinds returns how AnswerAs approves a registration request, under
 // ApproveAppRegistrationAction, and an AppRequest, under SwarmManagerRole:
-// each with a plain Approval by the signer.
+// each with a plain Approval by the signer. It approves a request to join an
+// app group, under SwarmManagerRole too, with the contract of the member.
 func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 	return map[string]usermod.AnswerKind{
 		apphost.SignedRegisterIdentityRequest{}.ObjectType(): {
@@ -39,6 +42,12 @@ func (mod *Module) AnswerKinds() map[string]usermod.AnswerKind {
 			Action: func(signer *astral.Identity, _ *astral.ObjectID) auth.Authorizable {
 				return &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(signer)}}
 			},
+		},
+		apphost.SignedAppGroupJoinRequest{}.ObjectType(): {
+			Action: func(signer *astral.Identity, _ *astral.ObjectID) auth.Authorizable {
+				return &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(signer)}}
+			},
+			Approve: mod.approveGroupJoin,
 		},
 	}
 }
@@ -99,4 +108,64 @@ var appRequestKind = usermod.SwarmKind{
 	},
 	Result: usermod.ResultEntry,
 	Anchor: usermod.AnchorApp,
+}
+
+// groupJoinKind is an app's request to join an app group, which the app's host
+// files and signs with the app's key, and which a contract to the app ends.
+//
+// why no issuer: the user or any swarm manager may approve it.
+var groupJoinKind = usermod.SwarmKind{
+	Type: apphost.SignedAppGroupJoinRequest{}.ObjectType(),
+	Signing: func(obj astral.Object) usermod.SwarmSigning {
+		e, _ := obj.(*apphost.SignedAppGroupJoinRequest)
+		if e.IsNil() {
+			return usermod.SwarmSigning{}
+		}
+		return usermod.SwarmSigning{Signer: e.FiledBy, Sig: e.FiledBySig, Body: e.AppGroupJoinRequest}
+	},
+	Valid: func(body crypto.SignableTextObject) bool {
+		r, ok := body.(*apphost.AppGroupJoinRequest)
+		return ok && r.ValidBody()
+	},
+	Window: func(body crypto.SignableTextObject) (time.Time, time.Time) {
+		r := body.(*apphost.AppGroupJoinRequest)
+		return r.FiledAt.Time(), r.Timeout.Time()
+	},
+	Parties: func(body crypto.SignableTextObject) (*astral.Identity, *astral.Identity) {
+		return body.(*apphost.AppGroupJoinRequest).FiledBy, nil
+	},
+	Result: usermod.ResultContract,
+	Anchor: usermod.AnchorApp,
+}
+
+// appGroupKind is an app group, which the host of its creator signs.
+//
+// why the hosting contract: a member creates a group only for an app it hosts.
+// why SwarmNotYet: the contract may arrive after the group.
+var appGroupKind = usermod.SwarmResultKind{
+	Type: apphost.SignedAppGroup{}.ObjectType(),
+	Signing: func(obj astral.Object) usermod.SwarmSigning {
+		e, _ := obj.(*apphost.SignedAppGroup)
+		if e.IsNil() {
+			return usermod.SwarmSigning{}
+		}
+		return usermod.SwarmSigning{Signer: e.Host, Sig: e.HostSig, Body: e.AppGroup}
+	},
+	Admit: func(set usermod.SwarmSet, _ *astral.Identity, result astral.Object) usermod.SwarmVerdict {
+		g := result.(*apphost.SignedAppGroup)
+		if !g.ValidBody() {
+			return usermod.SwarmReject
+		}
+		verdict := usermod.SwarmNotYet
+		set.Each(func(_ *astral.ObjectID, obj astral.Object) bool {
+			c, ok := obj.(*auth.SignedContract)
+			if ok && !c.IsNil() && c.Issuer.IsEqual(g.Host) && c.Subject.IsEqual(g.CreatedBy) &&
+				len(c.HasClause(apphost.HostedIdentityRole{}.ObjectType())) > 0 {
+				verdict = usermod.SwarmAccept
+			}
+			return verdict != usermod.SwarmAccept
+		})
+		return verdict
+	},
+	Ends: func(astral.Object) *astral.ObjectID { return nil },
 }

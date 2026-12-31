@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/user"
@@ -23,6 +24,7 @@ func reservedQuestions(actor *astral.Identity) []authapi.Authorizable {
 		&user.AdoptNodeAction{Check: check, NodeID: other},
 		&user.IntroduceNodeAction{Check: check, SubjectID: other},
 		&user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: check}},
+		&apphost.AppGroupMemberRole{RoleCheck: authapi.RoleCheck{Check: check}, GroupID: &astral.ObjectID{}},
 	}
 }
 

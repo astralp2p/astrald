@@ -177,6 +177,11 @@ func (mod *Module) localSwarm() ([]*astral.Identity, error) {
 	return mod.activeNodes(mod.Identity())
 }
 
+// WasSwarmMember reports whether SwarmState holds a membership of id in the swarm of the current user, ended or not.
+func (mod *Module) WasSwarmMember(id *astral.Identity) bool {
+	return swarmstate.IsMember(mod.swarmState, mod.Identity(), id)
+}
+
 // IsSwarmMember reports whether id is a current member of the local swarm; a lookup fault reports no member.
 func (mod *Module) IsSwarmMember(id *astral.Identity) bool {
 	if id.IsZero() {
