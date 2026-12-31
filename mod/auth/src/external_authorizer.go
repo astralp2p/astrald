@@ -191,14 +191,6 @@ func (mod *Module) externalAuthorizers(action string, actor *astral.Identity) []
 	return list
 }
 
-// MayIssue asks the external authorities a walk would ask about the issuer.
-//
-// why not the walk: a yes about the issuer says that it may lend the action, and names no borrower.
-func (mod *Module) MayIssue(ctx *astral.Context, q *authapi.IssueQuestion) bool {
-	action := string(q.Clause.Type)
-	return !isReservedType(action) && askAny(ctx, mod.externalAuthorizers(action, q.Issuer), q)
-}
-
 // askAny puts the question to every authority at once and reports whether one
 // allows it. The first yes ends the wait and the questions still open.
 //

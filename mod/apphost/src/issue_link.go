@@ -45,18 +45,11 @@ func isAppAction(c *authapi.Clause) bool {
 	return runtime
 }
 
-// issueLink returns a contract from this node to app that carries clauses, each for an action that an app owns. An
-// external authority of each action must allow it.
+// issueLink returns a contract from this node to app that carries clauses, each for an action that an app owns.
 //
-// why ask on every call: the authority may have changed its mind since the live contract was issued.
-// why ask before the lock: an authority may call an op of this module to find its answer.
+// why no approver and no question to the action's authority: the contract lends only what the authority allows this
+// node, and the authority is asked about this node at each use.
 func (mod *Module) issueLink(ctx *astral.Context, app *astral.Identity, clauses []*authapi.Clause) (*authapi.SignedContract, error) {
-	for _, c := range clauses {
-		if !mod.Auth.MayIssue(ctx, &authapi.IssueQuestion{Issuer: mod.node.Identity(), Subject: app, Clause: c}) {
-			return nil, authapi.ErrNotPermitted
-		}
-	}
-
 	mod.mu.Lock()
 	defer mod.mu.Unlock()
 

@@ -38,10 +38,6 @@ type Module interface {
 	// external authorities.
 	AuthorizeIssuer(ctx *astral.Context, action astral.Object) bool
 
-	// MayIssue reports whether an external authority of the type q.Clause names allows the issue. Without one the answer
-	// is no.
-	MayIssue(ctx *astral.Context, q *auth.IssueQuestion) bool
-
 	Add(handlers ...TypedHandler)
 
 	// VerifyContract verifies both signatures on a signed contract.
