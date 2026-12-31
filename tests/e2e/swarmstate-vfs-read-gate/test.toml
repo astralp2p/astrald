@@ -3,4 +3,4 @@ timeout = 180
 # why a stranger of its own: swarm-authz-matrix claims `stranger`, and a
 # second test that claims it would find it claimed.
 after   = "adopt-node"
-facts   = ["entry_id", "kind", "misnamed_id", "matrix"]
+facts   = ["entry_id", "kind", "entry_doc", "matrix"]

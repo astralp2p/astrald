@@ -58,12 +58,11 @@ func (authzNode) RouteQuery(*astral.Context, *astral.InFlightQuery, io.WriteClos
 }
 
 // authzModule returns the vfs module with the real auth module over the same store and the module's handlers
-// registered, on a node with a user. The user's rows stand in for those of mod/user.
-func authzModule(t *testing.T) (*Module, *authsrc.Module) {
+// registered, on a node with the user userID. The user's rows stand in for those of mod/user.
+func authzModule(t *testing.T) (mod *Module, authority *authsrc.Module, userID *astral.Identity) {
 	t.Helper()
 
-	mod := testModule(t)
-	mod.User = fakeUser{id: astral.GenerateIdentity()}
+	mod, userID = testModule(t), astral.GenerateIdentity()
 
 	l := log.New(mod.identity)
 	l.SetFilter(func(*log.Entry) bool { return false })
@@ -72,10 +71,10 @@ func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 	if err != nil {
 		t.Fatalf("load auth: %v", err)
 	}
-	authority := loaded.(*authsrc.Module)
+	authority = loaded.(*authsrc.Module)
 	authority.Crypto = authzVerifier{}
 
-	isUser := func(_ *astral.Context, a authapi.Authorizable) bool { return a.Actor().IsEqual(mod.User.Identity()) }
+	isUser := func(_ *astral.Context, a authapi.Authorizable) bool { return a.Actor().IsEqual(userID) }
 	authority.Add(mod.Authorizers()...)
 	authority.Add(
 		authmod.Func[*vfsapi.ReadAction](isUser),
@@ -84,7 +83,7 @@ func authzModule(t *testing.T) (*Module, *authsrc.Module) {
 	)
 	mod.Auth = authority
 
-	return mod, authority
+	return mod, authority, userID
 }
 
 // authzContract is an unexpired contract from issuer to subject with one clause for action, constrained to the
@@ -180,7 +179,7 @@ func TestTheNodeIsAllowedEverything(t *testing.T) {
 }
 
 func TestTheHandlersAnswerThroughTheAuthModule(t *testing.T) {
-	mod, authority := authzModule(t)
+	mod, authority, userID := authzModule(t)
 	ctx := testContext()
 	vfs, stranger := astral.GenerateIdentity(), astral.GenerateIdentity()
 	createVFS(t, mod, vfs)
@@ -192,7 +191,7 @@ func TestTheHandlersAnswerThroughTheAuthModule(t *testing.T) {
 		t.Fatal("write of the own VFS is refused")
 	case !authority.Authorize(ctx, manageAction(mod.identity)):
 		t.Fatal("manage by the node is refused")
-	case !authority.Authorize(ctx, manageAction(mod.User.Identity())):
+	case !authority.Authorize(ctx, manageAction(userID)):
 		t.Fatal("manage by the user is refused")
 	case authority.Authorize(ctx, readAction(stranger, vfs)):
 		t.Fatal("read by a stranger is allowed")
@@ -202,7 +201,7 @@ func TestTheHandlersAnswerThroughTheAuthModule(t *testing.T) {
 }
 
 func TestAContractIsHonouredOnlyOnceIndexed(t *testing.T) {
-	mod, authority := authzModule(t)
+	mod, authority, _ := authzModule(t)
 	ctx := testContext()
 	vfs, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	createVFS(t, mod, vfs)
@@ -226,12 +225,12 @@ func TestAContractIsHonouredOnlyOnceIndexed(t *testing.T) {
 // TestAContractFromAFuncRowGrantsNothing: a write contract from the user and a manage contract from the node are
 // indexed, and neither is honoured, since their Func rows answer only for the caller.
 func TestAContractFromAFuncRowGrantsNothing(t *testing.T) {
-	mod, authority := authzModule(t)
+	mod, authority, userID := authzModule(t)
 	ctx := testContext()
 	vfs, app, operator := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	createVFS(t, mod, vfs)
 
-	authzIndex(t, authority, authzContract(t, mod.User.Identity(), app, &vfsapi.WriteAction{}, vfs))
+	authzIndex(t, authority, authzContract(t, userID, app, &vfsapi.WriteAction{}, vfs))
 	authzIndex(t, authority, authzContract(t, mod.identity, operator, &vfsapi.ManageAction{}))
 
 	if authority.Authorize(ctx, writeAction(app, vfs)) {
@@ -245,7 +244,7 @@ func TestAContractFromAFuncRowGrantsNothing(t *testing.T) {
 // TestOwnerRoleRootsVFSContracts: the owner of a VFS lends reads and writes of that VFS down a contract, and nothing
 // else: not another VFS, and not the role itself.
 func TestOwnerRoleRootsVFSContracts(t *testing.T) {
-	mod, authority := authzModule(t)
+	mod, authority, _ := authzModule(t)
 	ctx := testContext()
 	b, c, d, x, y := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	createVFS(t, mod, b)
@@ -274,7 +273,7 @@ func TestOwnerRoleRootsVFSContracts(t *testing.T) {
 }
 
 func TestAWriteClauseGrantsNoRead(t *testing.T) {
-	mod, authority := authzModule(t)
+	mod, authority, _ := authzModule(t)
 	ctx := testContext()
 	vfs, app := astral.GenerateIdentity(), astral.GenerateIdentity()
 	createVFS(t, mod, vfs)
@@ -375,7 +374,7 @@ func TestObjectRowsFollowTheVFSOfTheObject(t *testing.T) {
 // TestAVFSIdentityLendsNoObjectReads: the object rows of the vfs module are Func rows, so a read or search contract
 // from the VFS identity covers none of the objects its VFS holds, and neither does a VFS read contract.
 func TestAVFSIdentityLendsNoObjectReads(t *testing.T) {
-	mod, authority := authzModule(t)
+	mod, authority, _ := authzModule(t)
 	ctx := testContext()
 	vfs, other, app, reader := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	vol, otherVol := createVFS(t, mod, vfs), createVFS(t, mod, other)

@@ -45,19 +45,18 @@ func expectAck(t *testing.T, what string, answer astral.Object, err error) {
 	}
 }
 
-// managerOps are the manage operations, with arguments that name vfsID, and vfs.set_evaluator.
+// managerOps are the manage operations, with arguments that name vfsID.
 func managerOps(vfsID *astral.Identity) map[string]query.Args {
 	return map[string]query.Args{
-		"vfs.volumes":       nil,
-		"vfs.create":        {"vfs": astral.GenerateIdentity()},
-		"vfs.set_quota":     {"vfs": vfsID, "bytes": 1, "inodes": 1},
-		"vfs.set_evaluator": {"vfs": vfsID, "endpoint": ""},
+		"vfs.volumes":   nil,
+		"vfs.create":    {"vfs": astral.GenerateIdentity()},
+		"vfs.set_quota": {"vfs": vfsID, "bytes": 1, "inodes": 1},
 	}
 }
 
 // TestAcceptanceManagerAdministersEveryVFS (criteria 1 and 4): the appointed manager, calling locally through its
-// app token with no clause, runs vfs.volumes, vfs.create, vfs.set_quota and vfs.set_evaluator on another
-// identity's VFS; the same operations from the network are refused.
+// app token with no clause, runs vfs.volumes, vfs.create and vfs.set_quota on another identity's VFS; the same
+// operations from the network are refused.
 func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 	a := startAcceptanceNode(t)
 	manager := a.appointManager()
@@ -79,13 +78,6 @@ func TestAcceptanceManagerAdministersEveryVFS(t *testing.T) {
 	answer, err = a.call(manager.client, "vfs.set_quota", query.Args{"vfs": app.id, "bytes": 7000, "inodes": 80})
 	expectAck(t, "vfs.set_quota by the manager", answer, err)
 	expectStatfs(t, a, app.client, app.id, 7000, 80)
-
-	endpoint := "astral://" + manager.id.String() + ":vfs.authorize"
-	answer, err = a.call(manager.client, "vfs.set_evaluator", query.Args{"vfs": app.id, "endpoint": endpoint})
-	expectAck(t, "vfs.set_evaluator by the manager", answer, err)
-	if got := a.evaluatorOf(app); got != endpoint {
-		t.Errorf("the evaluator the manager set reads %q; want %q", got, endpoint)
-	}
 
 	for method, args := range managerOps(app.id) {
 		// note: a query the router refuses outright is refused too.
@@ -241,39 +233,5 @@ func TestAcceptanceFormerManagerIsRefused(t *testing.T) {
 	answer, err := a.call(successor.client, "vfs.volumes", nil)
 	if _, ok := answer.(*vfs.Info); err != nil || !ok {
 		t.Errorf("vfs.volumes by the new manager answered %#v, %v; want info", answer, err)
-	}
-}
-
-// managerEvaluatorBound is the longest a manager's read may take when the VFS's evaluator never answers: one
-// question bounded by the auth module's default of 250 milliseconds, and the routing of the operation.
-const managerEvaluatorBound = 2 * time.Second
-
-// TestAcceptanceManagerReadWaitsAtMostOneQuestion (criterion 8): the manager reads a VFS whose evaluator accepts
-// the question and never answers. The read is allowed and takes at most one bounded question, never the
-// evaluator's own wait.
-//
-// note: the vfs and sys modules register their read handlers concurrently, so the node asks the evaluator about
-// the manager on some starts and not on others; either way the read is allowed within managerEvaluatorBound.
-func TestAcceptanceManagerReadWaitsAtMostOneQuestion(t *testing.T) {
-	a := startAcceptanceNode(t)
-	manager := a.appointManager()
-	a.claim()
-	owner := a.registerEvaluator()
-	a.mustWrite(owner.client, "/a.txt", []byte("evaluated"))
-
-	e, _ := a.serveEvaluator(owner)
-	e.answer.Store(int32(answerSilent))
-
-	for i := 0; i < 3; i++ {
-		start := time.Now()
-		content, err := a.readRaw(manager.client, "vfs.read", query.Args{"vfs": owner.id, "path": "/a.txt"})
-		took := time.Since(start)
-		if err != nil || string(content) != "evaluated" {
-			t.Fatalf("vfs.read by the manager = %q, %v; want evaluated", content, err)
-		}
-		if took > managerEvaluatorBound {
-			t.Errorf("vfs.read by the manager took %v; want at most %v", took, managerEvaluatorBound)
-		}
-		t.Logf("vfs.read by the manager under a silent evaluator took %v", took)
 	}
 }

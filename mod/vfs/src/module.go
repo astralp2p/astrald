@@ -10,7 +10,6 @@ import (
 	"github.com/astralp2p/astral-go/sig"
 	"github.com/astralp2p/astrald/mod/auth"
 	"github.com/astralp2p/astrald/mod/objects"
-	"github.com/astralp2p/astrald/mod/user"
 	vfsmod "github.com/astralp2p/astrald/mod/vfs"
 )
 
@@ -21,13 +20,8 @@ type Deps struct {
 	Objects objects.Module
 }
 
-type OptionalDeps struct {
-	User user.Module
-}
-
 type Module struct {
 	Deps
-	OptionalDeps
 	config   Config
 	node     astral.Node
 	identity *astral.Identity // the identity of the node

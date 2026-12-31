@@ -2,10 +2,10 @@
 shares (mod/user/src/swarmstate).
 
 `user.follow_swarmstate` lists a ref `{ID, Kind}` for each entry a node
-holds, `objects.load` answers one entry by its ID, and `user.swarm_requests`
-lists the requests with their status. The follow and the requests authorize
-SeeSwarm; `objects.load` authorizes a reader of the node's VFS, such as the
-User.
+holds, `user.get_swarm_entry` and `objects.load` answer one entry by its
+ID, and `user.swarm_requests` lists the requests with their status. The follow,
+the read and the requests authorize SeeSwarm; `objects.load` authorizes a reader
+of the node's VFS, such as the User.
 
 why objects.load and not vfs.read of the entry's file: vfs.read answers the
 raw bytes, which astral-py does not decode.
@@ -14,9 +14,12 @@ form (lib/jsonops.py) reads whatever the node writes, so an expulsion is the
 `Expulsion` of its signed entry: `["Issuer"]`, `["Subject"]`,
 `["ExpelledAt"]`, `["RequestID"]`.
 """
+import asyncio
 from urllib.parse import urlencode
 
-from lib import jsonops
+from astral.errors import AstralError
+
+from lib import jsonops, vfsops
 
 # the VFS of a node that holds its SwarmState, one file `/<kind>/<entry ID>` each
 VFS = "swarmstate"
@@ -40,6 +43,28 @@ async def entries(client, **kw) -> dict:
             raise jsonops.OpError(f"{qs}: {doc['Object']}")
         out[id_] = doc
     return out
+
+
+async def entry(client, id_: str, **kw) -> dict:
+    """The envelope `{Type, Object}` that `user.get_swarm_entry` answers
+    for one entry ID: the signed entry, or an `error_message`. `kw` goes to the
+    query, as `target=` does.
+    """
+    qs = "user.get_swarm_entry?" + urlencode({"id": id_, "out": "json"})
+    docs = await jsonops.call(client, qs, **kw)
+    if not docs:
+        raise jsonops.OpError(f"{qs}: the op answered nothing")
+    return docs[0]
+
+
+async def read_entry(client, id_: str, **kw) -> dict:
+    """`entry` as an outcome of lib/vfsops.py, for a driver that records a
+    refusal: `doc` is the envelope of the entry an allowed read answered."""
+    try:
+        doc = await asyncio.wait_for(entry(client, id_, **kw), vfsops.DEADLINE)
+    except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
+        return vfsops.failed(e)
+    return vfsops.answer([doc]) or {"outcome": "allowed", "doc": doc}
 
 
 async def expulsions(client) -> dict:

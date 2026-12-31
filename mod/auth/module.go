@@ -2,7 +2,6 @@ package auth
 
 import (
 	"errors"
-	"time"
 
 	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/crypto"
@@ -76,7 +75,4 @@ type Module interface {
 
 	// SetAuthorizer persists an external authorizer assignment, replacing the one for the same action and actor.
 	SetAuthorizer(ctx *astral.Context, assignment *auth.AuthorizerAssignment) error
-
-	// NewAuthorizeAsk builds an asker for an http://, https:// or astral://<identity-or-alias>:<op> endpoint; timeout <= 0 takes the default.
-	NewAuthorizeAsk(endpoint string, timeout time.Duration) (auth.AuthorizeAsk, error)
 }

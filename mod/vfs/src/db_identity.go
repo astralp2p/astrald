@@ -7,16 +7,16 @@ import (
 )
 
 // dbIdentity is what belongs to one identity and not to one of its VFSes: the limits that vfs.set_quota set, which
-// cover all the VFSes of the identity together, and the evaluator that vfs.set_evaluator set, which answers for all
-// of them. A null limit follows the config, so a limit that vfs.set_quota never set keeps following it. An identity
-// without a row follows the config in all three limits and has no evaluator. The identity needs no VFS.
+// cover all the VFSes of the identity together. A null limit follows the config, so a limit that vfs.set_quota never
+// set keeps following it. An identity without a row follows the config in all three limits. The identity needs no VFS.
+//
+// note: a database of an earlier version also has the column evaluator, not null with a default, which nothing reads.
 type dbIdentity struct {
 	ID         int64            `gorm:"primaryKey"`
 	Identity   *astral.Identity `gorm:"uniqueIndex;not null"`
 	ByteLimit  *int64           // 0 means no limit; null follows Config.ByteLimit
 	InodeLimit *int64           // 0 means no limit; null follows Config.InodeLimit
 	VFSLimit   *int64           // 0 means no limit; null follows Config.VFSLimit
-	Evaluator  string           `gorm:"not null;default:''"` // the evaluator's endpoint; empty means none
 }
 
 func (dbIdentity) TableName() string { return vfsmod.DBPrefix + "identities" }
@@ -101,12 +101,6 @@ func (db *DB) setIdentityLimits(id *astral.Identity, u limitUpdate) error {
 	}
 
 	return db.upsertIdentity(row, columns)
-}
-
-// setIdentityEvaluator writes the evaluator endpoint of an identity and leaves its limits as they are. An empty
-// endpoint clears it. An identity without a row gets one, with null limits.
-func (db *DB) setIdentityEvaluator(id *astral.Identity, endpoint string) error {
-	return db.upsertIdentity(&dbIdentity{Identity: id, Evaluator: endpoint}, []string{"evaluator"})
 }
 
 // upsertIdentity inserts row when its identity has none, or else writes the columns of row named in columns and

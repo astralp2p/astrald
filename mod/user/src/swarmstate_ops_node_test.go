@@ -1,8 +1,8 @@
 package user_test
 
 import (
-	"bytes"
 	"errors"
+	"path"
 	"slices"
 	"testing"
 
@@ -12,7 +12,6 @@ import (
 	"github.com/astralp2p/astral-go/api/vfs"
 	vfsClient "github.com/astralp2p/astral-go/api/vfs/client"
 	"github.com/astralp2p/astral-go/astral"
-	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astrald/core"
 	"github.com/astralp2p/astrald/core/nodetest"
@@ -97,21 +96,20 @@ func TestMemberReadsEveryEntryOverRealLink(t *testing.T) {
 	}
 }
 
-// TestMemberSyncsFromPeerThatServesNoWatch: a member gets the entries of a peer
-// whose own watch holds the one vfs.watch its VFS allows, so the sync opens no
-// vfs.watch on the peer.
-func TestMemberSyncsFromPeerThatServesNoWatch(t *testing.T) {
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "", "vfs": "watch_instance_limit: 1\n"})
-	claim := a.Bootstrap("")
-	b := runClaimed(t, string(claim.Mnemonic))
+// TestMemberSyncsFromPeerThatRefusesItsWatch: a member gets the entries of a
+// peer that refuses it vfs.watch, so the sync opens none.
+func TestMemberSyncsFromPeerThatRefusesItsWatch(t *testing.T) {
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	a.Bootstrap("")
+	waitActiveContract(t, a)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	before := addEntry(t, ctx, swarmStoreOf(t, a), requestOfNode(t, ctx, a))
-	admitMember(t, a, b)
+	b := joinMember(t, a)
 	store := swarmStoreOf(t, b)
 	requireSoon(t, "the member holds the entry added before the link", func() bool { return store.Has(before) })
-	if got := watchAnswers(t, ctx, b, b.Identity(), a, user.SwarmStateVFS, "/"); len(got) != 1 || got[0] == "" {
-		t.Fatalf("vfs.watch of the peer = %q; want refused", got)
+	if got := vfsAnswer(t, ctx, b, a, vfs.MethodWatch, "/"); got != vfs.ErrNotPermitted.Error() {
+		t.Fatalf("vfs.watch of the peer = %q; want %q", got, vfs.ErrNotPermitted)
 	}
 
 	after := addEntry(t, ctx, swarmStoreOf(t, a), requestOfNode(t, ctx, a))
@@ -125,149 +123,53 @@ func joinedPair(t *testing.T) (a, b *nodetest.Node) {
 	a = nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	a.Bootstrap("")
 	waitActiveContract(t, a)
-	b = nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	b.AddEndpoint(a)
-	joinWhileUserAnswers(t, b, a, a)
-	settleJoins(t, a, b)
-	return a, b
+	return a, joinMember(t, a)
 }
 
-// TestMemberReadsSwarmStateOverRealLink: a member that holds no other read
-// right on the VFSes of a reads each entry file of a with vfs.read and
-// lists and watches its VFS swarmstate, through the evaluator of the node. It
-// is refused a file whose content is not the entry its name names, and the
-// default VFS.
-func TestMemberReadsSwarmStateOverRealLink(t *testing.T) {
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	claim := a.Bootstrap("")
-	waitActiveContract(t, a)
+// joinMember returns a node that joined the swarm of the claimed node a as a
+// member that is no trusted member.
+func joinMember(t *testing.T, a *nodetest.Node) *nodetest.Node {
+	t.Helper()
 	b := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
 	b.AddEndpoint(a)
 	joinWhileUserAnswers(t, b, a, a)
 	settleJoins(t, a, b)
+	return b
+}
+
+// TestMemberIsRefusedTheSwarmStateVFS: a member that is no trusted member is
+// refused vfs.ls, vfs.stat, vfs.read and vfs.watch of the VFS swarmstate of a,
+// on the root, a kind folder and an entry file that a itself reads.
+func TestMemberIsRefusedTheSwarmStateVFS(t *testing.T) {
+	a, b := joinedPair(t)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 	store := swarmStoreOf(t, a)
+	id := usersrc.SwarmIDsForTest(store)[0]
+	entry, _ := store.Get(id)
+	file := (&user.SwarmStateRef{ID: id, Kind: astral.String8(entry.ObjectType())}).Path()
 
-	refs, errp := clientTo(b, a).FollowSwarmstate(ctx, false)
-	n := 0
-	for ref := range refs {
-		data, err := filesClientTo(b, a).Read(ctx, a.Identity(), ref.Path(), 0, 0)
-		if err != nil {
-			t.Fatalf("read %v: %v", ref.Path(), err)
+	for _, p := range []string{"/", path.Dir(file), file} {
+		if got := vfsAnswer(t, ctx, a, a, vfs.MethodStat, p); got != "" {
+			t.Fatalf("%v of %v by the node itself = %q; want the entry", vfs.MethodStat, p, got)
 		}
-		if id, err := astral.Resolve(bytes.NewReader(data)); err != nil || !id.IsEqual(ref.ID) {
-			t.Fatalf("read %v = content %v; want the entry", ref.Path(), id)
-		}
-		n++
-	}
-	if *errp != nil || n == 0 || n != len(usersrc.SwarmIDsForTest(store)) {
-		t.Fatalf("read %d entries, follow ended with %v; want every entry of a", n, *errp)
-	}
-
-	folder := "/" + (&auth.SignedContract{}).ObjectType()
-	for _, path := range []string{"/", folder} {
-		if got := vfsAnswer(t, ctx, b, a, vfs.MethodLs, user.SwarmStateVFS, path); got != "" {
-			t.Errorf("list %v = %v; want its entries", path, got)
-		}
-		if got := vfsAnswer(t, ctx, b, a, vfs.MethodLs, vfs.DefaultName, path); got != vfs.ErrNotPermitted.Error() {
-			t.Errorf("list %v of the default VFS = %q; want %q", path, got, vfs.ErrNotPermitted)
+		for _, method := range []string{vfs.MethodLs, vfs.MethodStat, vfs.MethodWatch} {
+			if got := vfsAnswer(t, ctx, b, a, method, p); got != vfs.ErrNotPermitted.Error() {
+				t.Errorf("%v of %v by the member = %q; want %q", method, p, got, vfs.ErrNotPermitted)
+			}
 		}
 	}
-
-	refused := vfs.ErrNotPermitted.Error()
-	if got := watchAnswers(t, ctx, b, b.Identity(), a, user.SwarmStateVFS, ""); !slices.Equal(got, []string{refused}) {
-		t.Errorf("vfs.watch without a path = %q; want refused", got)
-	}
-	if got := watchAnswers(t, ctx, b, b.Identity(), a, vfs.DefaultName, "/"); !slices.Equal(got, []string{refused}) {
-		t.Errorf("vfs.watch of the default VFS = %q; want refused", got)
-	}
-	noEntry := folder + "/no-entry"
-	want := []string{"", "", "", refused}
-	if got := watchAnswers(t, ctx, b, b.Identity(), a, user.SwarmStateVFS, "/", "/", folder, noEntry); !slices.Equal(got, want) {
-		t.Errorf("vfs.watch of /, then a watch on /, %v and %v = %q; want %q", folder, noEntry, got, want)
-	}
-
-	entry := membershipFrom(t, ctx, a, claim.Identity)
-	data, err := astral.EncodeBytes(entry, astral.Canonical())
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := usersrc.SwarmIDsForTest(store)[0]
-	misnamed := entry.ObjectType() + "/" + other.String()
-	if _, err := swarmFilesOf(t, a).Write(ctx, misnamed, data); err != nil {
-		t.Fatalf("write %v: %v", misnamed, err)
-	}
-	if got, err := filesClientTo(b, a).Read(ctx, a.Identity(), "/"+misnamed, 0, 0); err == nil {
-		t.Errorf("read the misnamed file = %d bytes; want refused", len(got))
+	if data, err := filesClientTo(b, a).Read(ctx, a.Identity(), file, 0, 0); err == nil {
+		t.Errorf("vfs.read of %v by the member = %d bytes; want refused", file, len(data))
 	}
 }
 
-// TestExpelledNodeOpensNoWatch: a member that is expelled is refused vfs.watch of the VFS swarmstate, which it
-// could open before.
-// note: the query starts on a under the identity of b, because the expulsion closes the links of b.
-func TestExpelledNodeOpensNoWatch(t *testing.T) {
-	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
-	claim := a.Bootstrap("")
-	b := runClaimed(t, string(claim.Mnemonic))
-	admitMember(t, a, b)
-	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
-	defer cancel()
-
-	if got := watchAnswers(t, ctx, a, b.Identity(), a, user.SwarmStateVFS, "/"); !slices.Equal(got, []string{""}) {
-		t.Fatalf("vfs.watch by a member = %q; want open", got)
-	}
-	addEntry(t, ctx, swarmStoreOf(t, a), expulsionOf(t, ctx, a, claim.Identity, b.Identity()))
-	if got := watchAnswers(t, ctx, a, b.Identity(), a, user.SwarmStateVFS, "/"); !slices.Equal(got, []string{vfs.ErrNotPermitted.Error()}) {
-		t.Errorf("vfs.watch by an expelled node = %q; want refused", got)
-	}
-}
-
-// watchAnswers opens vfs.watch for path on the VFS of to named name, from the node from as caller, and adds a watch on
-// each folder. It returns the error of each answer, or "" for an ack or a descriptor, up to a refused opening.
-func watchAnswers(t *testing.T, ctx *astral.Context, from *nodetest.Node, caller *astral.Identity, to *nodetest.Node, name, path string, folders ...string) []string {
-	t.Helper()
-	ch, err := core.NewClientAs(from.Node, caller).WithTarget(to.Identity()).QueryChannel(ctx, vfs.MethodWatch,
-		query.Args{"vfs": to.Identity().String(), "name": name, "path": path})
-	if err != nil {
-		t.Fatalf("%v: %v", vfs.MethodWatch, err)
-	}
-	defer ch.Close()
-
-	var answers []string
-	answer := func() bool {
-		err := ch.Switch(
-			channel.ExpectAck,
-			func(*vfs.WatchDescriptor) error { return channel.ErrBreak },
-			channel.PassErrors,
-			channel.FailOnEOF(),
-			channel.WithContext(ctx),
-		)
-		if err != nil {
-			answers = append(answers, err.Error())
-			return false
-		}
-		answers = append(answers, "")
-		return true
-	}
-	if !answer() {
-		return answers
-	}
-	for _, folder := range folders {
-		if err := ch.Send(&vfs.AddWatch{Path: astral.String16(folder), Mask: vfs.InCloseWrite}); err != nil {
-			t.Fatalf("add_watch %v: %v", folder, err)
-		}
-		answer()
-	}
-	return answers
-}
-
-// vfsAnswer runs the vfs op method on path of the VFS of to named name as the
-// node from, and returns the error it answers first, or "" for an entry.
-func vfsAnswer(t *testing.T, ctx *astral.Context, from, to *nodetest.Node, method, name, path string) string {
+// vfsAnswer runs the vfs op method on path of the VFS swarmstate of to as the
+// node from, and returns the error it answers first, or "" for any other answer.
+func vfsAnswer(t *testing.T, ctx *astral.Context, from, to *nodetest.Node, method, path string) string {
 	t.Helper()
 	ch, err := core.NewClientAs(from.Node, from.Identity()).WithTarget(to.Identity()).QueryChannel(ctx, method,
-		query.Args{"vfs": to.Identity().String(), "name": name, "path": path})
+		query.Args{"vfs": to.Identity().String(), "name": user.SwarmStateVFS, "path": path})
 	if err != nil {
 		t.Fatalf("%v %v: %v", method, path, err)
 	}
@@ -317,7 +219,7 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 		t.Errorf("follow on %v = %v; want %v", to.Identity(), *errp, auth.ErrNotPermitted)
 	}
 
-	if got := watchAnswers(t, ctx, from, from.Identity(), to, user.SwarmStateVFS, "/"); !slices.Equal(got, []string{vfs.ErrNotPermitted.Error()}) {
+	if got := vfsAnswer(t, ctx, from, to, vfs.MethodWatch, "/"); got != vfs.ErrNotPermitted.Error() {
 		t.Errorf("vfs.watch of %v on %v = %q; want refused", user.SwarmStateVFS, to.Identity(), got)
 	}
 

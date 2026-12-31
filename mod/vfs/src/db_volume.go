@@ -10,7 +10,7 @@ import (
 // dbVolume is one VFS. The pair of Identity and Name names it at the edge; ID is the internal key that every
 // lock, row and pending compute of the VFS uses.
 //
-// A VFS has no limits and no evaluator of its own: they belong to its identity (dbIdentity).
+// A VFS has no limits of its own: they belong to its identity (dbIdentity).
 //
 // why: the name has binary collation, so two names are the same only when their bytes are.
 type dbVolume struct {

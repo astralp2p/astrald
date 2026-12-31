@@ -46,8 +46,7 @@ from astral.objectid import object_id_of_bytes
 
 from lib import jsonops
 
-# why a deadline: a query nobody routes hangs rather than answering, and a
-# refusal that waits on an evaluator takes up to its 250 ms question.
+# why a deadline: a query nobody routes hangs rather than answering.
 DEADLINE = 15
 
 NOT_PERMITTED = "not permitted"
@@ -59,14 +58,15 @@ def _qs(op: str, vfs: str | None, path: str | None, name: str | None, **more) ->
     return op + ("?" + urlencode(args) if args else "")
 
 
-def _failed(e: Exception) -> dict:
+def failed(e: Exception) -> dict:
+    """The outcome a call that raised `e` reads as."""
     detail = f"{type(e).__name__}: {e}"[:300]
     if isinstance(e, QueryRejected) and e.code == 1:
         return {"outcome": "rejected", "detail": detail}
     return {"outcome": "error", "detail": detail}
 
 
-def _answer(docs: list) -> dict | None:
+def answer(docs: list) -> dict | None:
     """The outcome an `error_message` answer reads as, or None for an answer
     that is none."""
     if docs and docs[0]["Type"] == "error_message":
@@ -82,8 +82,8 @@ async def ls(c, vfs: str | None, path: str | None = None, name: str | None = Non
     try:
         docs = await asyncio.wait_for(jsonops.call(c, qs, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
-        return _failed(e)
-    if (out := _answer(docs)) is not None:
+        return failed(e)
+    if (out := answer(docs)) is not None:
         return out
     return {"outcome": "allowed",
             "names": [d["Object"]["Name"] for d in docs
@@ -96,8 +96,8 @@ async def stat(c, vfs: str | None, path: str, name: str | None = None, **kw) -> 
     try:
         docs = await asyncio.wait_for(jsonops.call(c, qs, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
-        return _failed(e)
-    if (out := _answer(docs)) is not None:
+        return failed(e)
+    if (out := answer(docs)) is not None:
         return out
     entry = docs[0]["Object"]
     return {"outcome": "allowed", "id": entry["ID"], "folder": bool(entry["Flags"] & 1)}
@@ -114,7 +114,7 @@ async def read(c, vfs: str | None, path: str, name: str | None = None, **kw) -> 
     try:
         data = await asyncio.wait_for(fetch(c, vfs, path, name, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
-        return _failed(e)
+        return failed(e)
     return {"outcome": "allowed", "size": len(data),
             "id": str(object_id_of_bytes(data))}
 
@@ -134,8 +134,8 @@ async def write(c, vfs: str | None, path: str, data: bytes, name: str | None = N
     except (ConnectionResetError, ProtocolError) as e:
         return {"outcome": "reset", "detail": f"{type(e).__name__}: {e}"[:300]}
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
-        return _failed(e)
-    if (out := _answer(docs)) is not None:
+        return failed(e)
+    if (out := answer(docs)) is not None:
         return out
     entries = [d["Object"] for d in docs if d["Type"] == "mod.vfs.entry"]
     if not entries:
@@ -149,7 +149,7 @@ async def remove(c, vfs: str | None, path: str, name: str | None = None, **kw) -
     try:
         docs = await asyncio.wait_for(jsonops.call(c, qs, **kw), DEADLINE)
     except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
-        return _failed(e)
-    if (out := _answer(docs)) is not None:
+        return failed(e)
+    if (out := answer(docs)) is not None:
         return out
     return {"outcome": "allowed"}

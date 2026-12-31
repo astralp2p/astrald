@@ -16,8 +16,8 @@ import (
 type Loader struct{}
 
 // Load reads the config, migrates the tables, registers the Op-prefixed methods of the module as operations,
-// makes every VFS whose root ObjectID is cleared pending for the background compute, creates the default VFS of the
-// node, and names the node its evaluator (OpAuthorize).
+// makes every VFS whose root ObjectID is cleared pending for the background compute, and creates the default VFS of
+// the node.
 func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (core.Module, error) {
 	mod := &Module{
 		config:   defaultConfig,
@@ -55,11 +55,6 @@ func (Loader) Load(node astral.Node, assets assets.Assets, log *log.Logger) (cor
 	// there.
 	if err := mod.CreateVFS(mod.identity, vfsapi.DefaultName); err != nil {
 		return nil, fmt.Errorf("create the vfs of the node: %w", err)
-	}
-
-	endpoint := evaluatorPrefix + mod.identity.String() + ":" + vfsapi.MethodAuthorize
-	if err := mod.SetEvaluator(mod.identity, endpoint); err != nil {
-		return nil, fmt.Errorf("set the evaluator of the node: %w", err)
 	}
 
 	return mod, nil
