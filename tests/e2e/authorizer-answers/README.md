@@ -1,8 +1,9 @@
 # authorizer-answers — node1 does what an external authority app answers
 
 `auth.set_authorizer` assigns an external authority to an action type. node1
-asks it last, after its modules and the contract chain, for the direct caller
-only (`mod/auth/src/authorize.go`). With an `astral://<identity>:<op>`
+asks it last, after its modules and the contract chain, about the caller and
+about the issuers of contracts that lead to it (`mod/auth/src/authorize.go`);
+the apps here hold no such contract. With an `astral://<identity>:<op>`
 endpoint the authority is an app on the network: node1 sends it the action as a
 query, and only an `ack` back allows (`external_astral_authorizer.go`).
 `authorizers-persist` checks that the assignments survive a restart and asks

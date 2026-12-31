@@ -8,10 +8,7 @@ import (
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/log"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 )
-
-var _ authmod.TypedHandler = &ExternalAuthorizer{}
 
 // ExternalAuthorizer answers one action type by asking an authority outside the
 // node. How it asks is the auth.AuthorizeAsk it holds; what it does with the
@@ -19,7 +16,7 @@ var _ authmod.TypedHandler = &ExternalAuthorizer{}
 //
 // note: nothing is remembered between questions. Every authorization of a
 // configured action type puts one question to the authority, and a contract
-// chain puts one per level.
+// chain puts more: one per issuer and set of constraints, up to maxIssuerQuestions.
 type ExternalAuthorizer struct {
 	log    *log.Logger
 	config ExternalConfig
@@ -65,9 +62,9 @@ func newAuthorizeAsk(mod *Module, config ExternalConfig) (authapi.AuthorizeAsk, 
 // configAssignments turns the configured authorizers into one action-wide
 // assignment per named action.
 //
-// why a second authority for one action is refused rather than appended: two
-// authorities over one action makes the decision an OR across them, and an
-// authority that can be outvoted is not one.
+// note: several authorities for one action are an OR: one yes allows. The same
+// endpoint twice for one action is refused, since the entries can disagree on
+// the token and the timeout.
 func configAssignments(configs []ExternalConfig) ([]*authapi.AuthorizerAssignment, error) {
 	var list []*authapi.AuthorizerAssignment
 	named := map[string]bool{}
@@ -78,10 +75,11 @@ func configAssignments(configs []ExternalConfig) ([]*authapi.AuthorizerAssignmen
 		}
 
 		for _, action := range config.Actions {
-			if named[action] {
-				return nil, fmt.Errorf("external authorizer: %v is named by two authorities", action)
+			key := action + " " + config.Endpoint
+			if named[key] {
+				return nil, fmt.Errorf("external authorizer: %v names %v twice", action, config.Endpoint)
 			}
-			named[action] = true
+			named[key] = true
 
 			a := &authapi.AuthorizerAssignment{
 				Action:     astral.String8(action),
@@ -135,32 +133,117 @@ func externalKey(action string, actor *astral.Identity) string {
 	return action + "/" + actor.String()
 }
 
-// AddExternalAuthorizer binds an action type to an authority, for one actor or,
-// with a nil actor, for every actor. It replaces the authority bound to the same
-// action and actor.
+// AddExternalAuthorizer binds an action type to one more authority, for one
+// actor or, with a nil actor, for every actor. It replaces the authority bound
+// to the same action, actor and endpoint.
 //
 // The ask is the astral-go interface, so an authority reached by means this
 // module knows nothing about is added the same way an assigned one is.
 func (mod *Module) AddExternalAuthorizer(action string, actor *astral.Identity, config ExternalConfig, ask authapi.AuthorizeAsk) {
-	mod.external.Replace(externalKey(action, actor), NewExternalAuthorizer(mod.log, action, config, ask))
+	mod.externalMu.Lock()
+	defer mod.externalMu.Unlock()
+
+	key := externalKey(action, actor)
+	old, _ := mod.external.Get(key)
+	mod.external.Replace(key, append(withoutAuthorizer(old, config.Endpoint), NewExternalAuthorizer(mod.log, action, config, ask)))
 }
 
-// RemoveExternalAuthorizer unbinds the authority for the action and actor.
-func (mod *Module) RemoveExternalAuthorizer(action string, actor *astral.Identity) {
-	mod.external.Delete(externalKey(action, actor))
+// SetExternalAuthorizer binds an action type to one authority in place of every
+// authority bound to the same action and actor.
+func (mod *Module) SetExternalAuthorizer(action string, actor *astral.Identity, config ExternalConfig, ask authapi.AuthorizeAsk) {
+	mod.externalMu.Lock()
+	defer mod.externalMu.Unlock()
+
+	mod.external.Replace(externalKey(action, actor), []*ExternalAuthorizer{NewExternalAuthorizer(mod.log, action, config, ask)})
 }
 
-func (h *ExternalAuthorizer) ActionType() string { return h.action }
+// RemoveExternalAuthorizer unbinds the authority at endpoint from the action and
+// actor, or every one of theirs when endpoint is empty.
+func (mod *Module) RemoveExternalAuthorizer(action string, actor *astral.Identity, endpoint string) {
+	mod.externalMu.Lock()
+	defer mod.externalMu.Unlock()
+
+	key := externalKey(action, actor)
+	old, _ := mod.external.Get(key)
+	next := withoutAuthorizer(old, endpoint)
+	// why the delete: an actor whose last authority is gone reaches the action-wide ones again.
+	if endpoint == "" || len(next) == 0 {
+		mod.external.Delete(key)
+		return
+	}
+	mod.external.Replace(key, next)
+}
+
+// withoutAuthorizer returns a new list without the authorizer at endpoint.
+func withoutAuthorizer(list []*ExternalAuthorizer, endpoint string) []*ExternalAuthorizer {
+	var next []*ExternalAuthorizer
+	for _, h := range list {
+		if h.config.Endpoint != endpoint {
+			next = append(next, h)
+		}
+	}
+	return next
+}
+
+// externalAuthorizers returns the authorities to ask about actor: its own, or
+// the action-wide ones when it has none.
+func (mod *Module) externalAuthorizers(action string, actor *astral.Identity) []*ExternalAuthorizer {
+	if list, ok := mod.external.Get(externalKey(action, actor)); ok {
+		return list
+	}
+	list, _ := mod.external.Get(action)
+	return list
+}
+
+// askAny puts the question to every authority at once and reports whether one
+// allows it. The first yes ends the wait and the questions still open.
+//
+// why a copy each: the walk sets another actor on the action as soon as this
+// returns, while a question it no longer waits for may still be on its way out.
+func askAny(ctx *astral.Context, authorizers []*ExternalAuthorizer, question astral.Object) bool {
+	ctx, cancel := ctx.WithCancel()
+	defer cancel()
+
+	answers := make(chan bool, len(authorizers))
+	for _, h := range authorizers {
+		own, err := copyObject(question)
+		if err != nil {
+			h.log.Errorv(1, "external authorizer %v via %v: %v", h.action, h.ask, err)
+			answers <- false
+			continue
+		}
+		go func() { answers <- h.Authorize(ctx, own) }()
+	}
+
+	for range authorizers {
+		if <-answers {
+			return true
+		}
+	}
+	return false
+}
+
+func copyObject(o astral.Object) (astral.Object, error) {
+	raw, err := astral.EncodeBytes(o)
+	if err != nil {
+		return nil, err
+	}
+	return astral.DecodeAs[astral.Object](raw)
+}
 
 // Authorize puts the question to the authority.
 //
 // why a failure refuses: a question that could not be put is not an answer, and
 // an authority that cannot be reached has permitted nothing.
-func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
-	ctx, cancel := ctx.WithTimeout(h.config.Timeout)
+func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, question astral.Object) bool {
+	bounded, cancel := ctx.WithTimeout(h.config.Timeout)
 	defer cancel()
 
-	allow, err := h.ask.Ask(ctx, action)
+	allow, err := h.ask.Ask(bounded, question)
+	// why: a question ended because another authority allowed it is not a fault of this one.
+	if err != nil && ctx.Err() != nil {
+		return false
+	}
 	if err != nil {
 		h.log.Errorv(1, "external authorizer %v via %v: %v", h.action, h.ask, err)
 		return false

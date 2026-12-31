@@ -24,8 +24,8 @@ type opSetAuthorizerArgs struct {
 	Out   string
 }
 
-// OpSetAuthorizer creates or replaces the external authorizer assignment for an
-// action type and, optionally, one actor. It answers Ack once the assignment is
+// OpSetAuthorizer assigns one external authorizer to an action type and,
+// optionally, one actor, in place of every one they have. It answers Ack once the assignment is
 // persisted and applies to the next authorization.
 func (mod *Module) OpSetAuthorizer(ctx *astral.Context, q *routing.IncomingQuery, args opSetAuthorizerArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))

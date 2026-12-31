@@ -32,7 +32,12 @@ type managersAuth struct {
 	managers []*astral.Identity
 }
 
-func (a managersAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (a managersAuth) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, valid := object.(authapi.Authorizable)
+	if !valid {
+		return false
+	}
+
 	_, ok := action.(*userapi.SwarmManagerRole)
 	return ok && slices.ContainsFunc(a.managers, action.Actor().IsEqual)
 }

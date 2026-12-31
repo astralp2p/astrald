@@ -30,10 +30,13 @@ type HasAuthorizers interface {
 }
 
 type Module interface {
-	Authorize(ctx *astral.Context, action auth.Authorizable) bool
+	// Authorize reports whether the actor of action may take it. action is a role or an action (auth.ActorOf); any
+	// other object is refused.
+	Authorize(ctx *astral.Context, action astral.Object) bool
 
-	// AuthorizeIssuer runs the Authorize walk for the issuer of a contract whose subject is the caller.
-	AuthorizeIssuer(ctx *astral.Context, action auth.Authorizable) bool
+	// AuthorizeIssuer runs the Authorize walk for the issuer of a contract whose subject is the caller, without the
+	// external authorities.
+	AuthorizeIssuer(ctx *astral.Context, action astral.Object) bool
 
 	Add(handlers ...TypedHandler)
 
@@ -73,6 +76,6 @@ type Module interface {
 	// HoldsContract reports whether the index holds an issuer to subject contract for action, active or not.
 	HoldsContract(issuer, subject *astral.Identity, action astral.Object) (bool, error)
 
-	// SetAuthorizer persists an external authorizer assignment, replacing the one for the same action and actor.
+	// SetAuthorizer persists an external authorizer assignment, replacing every one for the same action and actor.
 	SetAuthorizer(ctx *astral.Context, assignment *auth.AuthorizerAssignment) error
 }

@@ -40,7 +40,12 @@ func (a *manageAuth) grant(actor *astral.Identity, p *authapi.Clause) {
 	a.clauses[actor.String()] = append(a.clauses[actor.String()], p)
 }
 
-func (a *manageAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+func (a *manageAuth) Authorize(ctx *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	for _, h := range a.rows {
 		if h.ActionType() == action.ObjectType() && h.Authorize(ctx, action) {
 			return true

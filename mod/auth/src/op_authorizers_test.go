@@ -43,6 +43,8 @@ func routeAuthzOp(t *testing.T, mod *Module, caller *astral.Identity, name strin
 	switch name {
 	case "auth.list_authorizers":
 		fn = mod.OpListAuthorizers
+	case "auth.add_authorizer":
+		fn = mod.OpAddAuthorizer
 	case "auth.set_authorizer":
 		fn = mod.OpSetAuthorizer
 	case "auth.remove_authorizer":

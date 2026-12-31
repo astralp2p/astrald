@@ -17,7 +17,9 @@ import (
 // Callers must hold no locks — the method acquires indexMu internally.
 // A newly stored contract runs every OnContractIndexed callback after indexMu is released.
 func (mod *Module) IndexContract(ctx *astral.Context, sc *authapi.SignedContract) error {
-	if err := validateClauses(sc); err != nil {
+	// why: the app that registers a clause's type, or a constraint's, may do so after the contract arrives, and nothing
+	// offers the contract again. Until then Find skips the contract, so it grants nothing.
+	if err := validateClauses(sc); err != nil && !errors.Is(err, authapi.ErrUnknownType) {
 		return err
 	}
 
@@ -50,17 +52,27 @@ func (mod *Module) IndexContract(ctx *astral.Context, sc *authapi.SignedContract
 	return nil
 }
 
-// validateClauses refuses a contract with a clause authapi.ValidateClause refuses.
+// validateClauses refuses a contract with a clause authapi.ValidateClause refuses. The error wraps
+// authapi.ErrUnknownType only when every refused clause waits for a type to be registered.
 func validateClauses(sc *authapi.SignedContract) error {
 	if sc.IsNil() {
 		return authapi.ErrInvalidContract
 	}
+	var unknown error
 	for _, c := range sc.Clauses {
-		if err := authapi.ValidateClause(c, false); err != nil {
-			return fmt.Errorf("%w: %w", authapi.ErrInvalidContract, err)
+		err := authapi.ValidateClause(c, false)
+		if err == nil {
+			continue
+		}
+		err = fmt.Errorf("%w: %w", authapi.ErrInvalidContract, err)
+		if !errors.Is(err, authapi.ErrUnknownType) {
+			return err
+		}
+		if unknown == nil {
+			unknown = err
 		}
 	}
-	return nil
+	return unknown
 }
 
 // OnContractIndexed registers fn to run after each newly indexed contract.

@@ -10,6 +10,7 @@ import (
 func (mod *Module) Authorizers() []authmod.TypedHandler {
 	return []authmod.TypedHandler{
 		authmod.Func[*authapi.ManageAuthorizerAction](mod.isNode),
+		authmod.Func[*authapi.AskAuthorizationAction](mod.isNode),
 		authmod.Func[*shellapi.SudoAction](isSelf),
 	}
 }

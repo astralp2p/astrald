@@ -33,7 +33,12 @@ type sudoTable struct {
 	pairs map[[2]string]bool
 }
 
-func (s *sudoTable) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (s *sudoTable) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	sudo, ok := action.(*shell.SudoAction)
 	return ok && s.pairs[[2]string{sudo.Actor().String(), sudo.AsID.String()}]
 }
@@ -87,7 +92,12 @@ type localManagerSudo struct {
 	manager, node *astral.Identity
 }
 
-func (a *localManagerSudo) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+func (a *localManagerSudo) Authorize(ctx *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	sudo, ok := action.(*shell.SudoAction)
 	return ok && authmod.IsLocalQuery(ctx) && sudo.Actor().IsEqual(a.manager) && sudo.AsID.IsEqual(a.node)
 }

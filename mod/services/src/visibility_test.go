@@ -106,7 +106,12 @@ func (a *clauseAuth) grant(actor *astral.Identity, service string, node *astral.
 	a.clauses[clauseKeyOf(actor, service, node)] = true
 }
 
-func (a *clauseAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (a *clauseAuth) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	if allowed, ok := a.answers(action); ok {
 		return allowed
 	}

@@ -57,8 +57,8 @@ type readAuthority struct {
 	asked  []*astral.Identity
 }
 
-func (a *readAuthority) Ask(_ *astral.Context, action auth.Authorizable) (bool, error) {
-	read, ok := action.(*messaging.ReadMailboxAction)
+func (a *readAuthority) Ask(_ *astral.Context, question astral.Object) (bool, error) {
+	read, ok := question.(*messaging.ReadMailboxAction)
 	if !ok {
 		return false, errors.New("not a read_mailbox_action")
 	}
@@ -81,17 +81,16 @@ func withReadAuthority(t *testing.T, mod *Module, reader *astral.Identity, mailb
 	return authority
 }
 
-// mustForgeRead signs and indexes a contract issuer→subject permitting
-// read_mailbox_action with the keys this node holds, as auth.sign_contract does
-// for any caller.
-func mustForgeRead(t *testing.T, mod *Module, issuer, subject *astral.Identity, delegation uint8) {
+// mustLendRead signs and indexes a contract issuer→subject permitting
+// read_mailbox_action with the keys this node holds.
+func mustLendRead(t *testing.T, mod *Module, issuer, subject *astral.Identity, delegation uint8) {
 	t.Helper()
 
 	p := readClause()
 	p.Delegation = astral.Uint8(delegation)
-	forged := signContract(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
-	if err := authorityOf(mod).IndexContract(mod.ctx, forged); err != nil {
-		t.Fatalf("index the forged contract: %v", err)
+	lent := signContract(t, mod, newContract(issuer, subject, time.Now().Add(time.Hour), p))
+	if err := authorityOf(mod).IndexContract(mod.ctx, lent); err != nil {
+		t.Fatalf("index the contract: %v", err)
 	}
 }
 
@@ -117,105 +116,82 @@ func TestNoRuleGrantsARead(t *testing.T) {
 	}
 }
 
-// A contract from the mailbox identity to a reader, signed with the keys this
-// node holds as auth.sign_contract signs for any caller and indexed, grants no
-// read and no hosting, while the authority grants the mailbox identity its own
-// read: the reader is refused, and the authority is never asked about U.
-func TestAForgedContractFromTheMailboxIdentityGrantsNoRead(t *testing.T) {
+// A contract from the mailbox identity lends a read only while the authority grants the mailbox identity that read:
+// no contract carries more than its issuer holds.
+func TestAContractFromTheMailboxIdentityLendsOnlyWhatTheAuthorityGrantsIt(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedParticipant(t, mod)
 
 	reader := keysOf(mod).mint()
-	mustForgeRead(t, mod, u, reader, 0)
-	authority := withReadAuthority(t, mod, u, u)
+	mustLendRead(t, mod, u, reader, 0)
+	authority := withReadAuthority(t, mod, u)
 
 	if askRead(mod, reader, u) {
-		t.Fatal("a contract from U lets R read U's mailbox")
+		t.Fatal("a contract from U grants a read the authority refuses U")
 	}
-	if askedAbout(authority.asked, u) {
-		t.Fatal("the authority was asked about U, the forged contract's issuer")
+	if !askedAbout(authority.asked, u) {
+		t.Fatal("the authority was not asked about U, the contract's issuer")
 	}
-	if !askRead(mod, u, u) {
-		t.Fatal("the authority grants U no read of its own mailbox")
+
+	withReadAuthority(t, mod, u, u)
+	if !askRead(mod, reader, u) {
+		t.Fatal("R holds a contract from U, which the authority grants the read, and is refused")
 	}
 }
 
-// No contract carries a read, even from an identity the authority grants one:
-// the authority grants A a read of X, and a local caller signs A→R and, with
-// delegation, A→M→R2 with the keys this node holds. Through auth and through
-// the operations, with the real auth module deciding, R and R2 are refused,
-// the authority is asked about no one but them, and X's mailbox is unchanged.
-// A itself still reads X.
-func TestNoContractCarriesARead(t *testing.T) {
+// A contract chain lends a read of X from A, whom the authority grants it, as far as Delegation allows: A→R, and
+// A→M→R2 where A let M pass it on. S, to whom M2 passes on what A gave it at Delegation 0, is refused, through the
+// operations too, and so is every reader once the authority refuses A. Reading changes nothing in X's mailbox.
+func TestAContractLendsAReadAsFarAsItsDelegation(t *testing.T) {
 	mod := testMessagingModule(t)
 	a, x := hostedParticipant(t, mod), hostedParticipant(t, mod)
 	id := messaging.NewMessageID()
 	mustInsertInbox(t, mod, &messaging.StoredMessage{ID: id, Sender: astral.GenerateIdentity(), Recipient: x, Content: "x's"})
 
 	keys := keysOf(mod)
-	r, m, r2 := keys.mint(), keys.mint(), keys.mint()
-	mustForgeRead(t, mod, a, r, 0)
-	mustForgeRead(t, mod, a, m, 1)
-	mustForgeRead(t, mod, m, r2, 0)
+	r, m, r2, m2, s := keys.mint(), keys.mint(), keys.mint(), keys.mint(), keys.mint()
+	mustLendRead(t, mod, a, r, 0)
+	mustLendRead(t, mod, a, m, 1)
+	mustLendRead(t, mod, m, r2, 0)
+	mustLendRead(t, mod, a, m2, 0)
+	mustLendRead(t, mod, m2, s, 0)
 	authority := withReadAuthority(t, mod, a, x)
-
-	for _, reader := range []*astral.Identity{r, r2} {
-		if askRead(mod, reader, x) {
-			t.Fatalf("a contract chain from A lets %v read X's mailbox", reader)
-		}
-	}
-	if askedAbout(authority.asked, a) || askedAbout(authority.asked, m) {
-		t.Fatal("the authority was asked about a contract's issuer")
-	}
-	if !askRead(mod, a, x) {
-		t.Fatal("the authority no longer grants A its read of X")
-	}
-
 	mod.Auth = authorityOf(mod)
 	rows := snapshotRows(t, mod)
+
 	for _, reader := range []*astral.Identity{r, r2} {
+		if list := listOver(t, mod, listQuery(reader, x.String())); len(list) != 1 || list[0].ID != id {
+			t.Fatalf("%v listed %v rows of X's inbox, want the one", reader, len(list))
+		}
+		if res := readOver(t, mod, readQuery(reader), inboxRead(x, id)); len(res.Messages) != 1 {
+			t.Fatalf("%v read %+v, want X's message", reader, res)
+		}
+	}
+	checkRefused(t, "the listing past the delegation", tryOp(t, mod.OpListMessages, listQuery(s, x.String()), nil), false)
+	checkRefused(t, "the read past the delegation", tryOp(t, mod.OpReadMessages, readQuery(s), inboxRead(x, id)), true)
+
+	clear(authority.grants)
+	for _, reader := range []*astral.Identity{a, r, r2} {
 		checkRefused(t, "the listing", tryOp(t, mod.OpListMessages, listQuery(reader, x.String()), nil), false)
 		checkRefused(t, "the read", tryOp(t, mod.OpReadMessages, readQuery(reader), inboxRead(x, id)), true)
 	}
 	checkRowsUnchanged(t, mod, rows)
 }
 
-// Through the operations, with the real auth module deciding and the authority
-// granting the mailbox identity its own read: a reader holding a forged
-// contract from the mailbox identity is refused its listing and its read, and
-// nothing in the mailbox changes.
-func TestTheOperationsRefuseAReaderHoldingAForgedContract(t *testing.T) {
-	mod := testMessagingModule(t)
-	u := hostedParticipant(t, mod)
-	id := messaging.NewMessageID()
-	mustInsertInbox(t, mod, &messaging.StoredMessage{ID: id, Sender: astral.GenerateIdentity(), Recipient: u, Content: "u's"})
-
-	reader := keysOf(mod).mint()
-	mustForgeRead(t, mod, u, reader, 0)
-	withReadAuthority(t, mod, u, u)
-	mod.Auth = authorityOf(mod)
-	rows := snapshotRows(t, mod)
-
-	checkRefused(t, "the listing", tryOp(t, mod.OpListMessages, listQuery(reader, u.String()), nil), false)
-	checkRefused(t, "the read", tryOp(t, mod.OpReadMessages, readQuery(reader), inboxRead(u, id)), true)
-	checkRowsUnchanged(t, mod, rows)
-}
-
-// The external authority grants a delegated read, and a contract adds nothing
-// to it: through the operations, with the real auth module deciding, the reader
-// the authority names lists and reads U's mailbox. A reader holding a forged
-// contract from U is refused, and the authority is never asked about U: it
-// answers for the caller alone, and no role roots a read.
+// The external authority grants a delegated read through the operations, with the real auth module deciding: the
+// reader it names lists and reads U's mailbox. A reader whose contract comes from U, whom the authority grants no
+// read, is refused.
 func TestTheExternalAuthorityGrantsADelegatedRead(t *testing.T) {
 	mod := testMessagingModule(t)
 	u := hostedParticipant(t, mod)
 	id := messaging.NewMessageID()
 	mustInsertInbox(t, mod, &messaging.StoredMessage{ID: id, Sender: astral.GenerateIdentity(), Recipient: u, Content: "u's"})
 
-	reader, forger := keysOf(mod).mint(), keysOf(mod).mint()
-	mustForgeRead(t, mod, u, forger, 0)
-	authority := withReadAuthority(t, mod, reader, u)
+	reader, holder := keysOf(mod).mint(), keysOf(mod).mint()
+	mustLendRead(t, mod, u, holder, 0)
+	withReadAuthority(t, mod, reader, u)
 	mod.Auth = authorityOf(mod)
+	rows := snapshotRows(t, mod)
 
 	if list := listOver(t, mod, listQuery(reader, u.String())); len(list) != 1 || list[0].ID != id {
 		t.Fatalf("the reader listed %v rows of U's inbox, want the one", len(list))
@@ -225,11 +201,9 @@ func TestTheExternalAuthorityGrantsADelegatedRead(t *testing.T) {
 		t.Fatalf("the reader read %+v, want U's message whole", res)
 	}
 
-	checkRefused(t, "the forger's listing", tryOp(t, mod.OpListMessages, listQuery(forger, u.String()), nil), false)
-	checkRefused(t, "the forger's read", tryOp(t, mod.OpReadMessages, readQuery(forger), inboxRead(u, id)), true)
-	if askedAbout(authority.asked, u) {
-		t.Fatal("the authority was asked about U, the forged contract's issuer")
-	}
+	checkRefused(t, "the holder's listing", tryOp(t, mod.OpListMessages, listQuery(holder, u.String()), nil), false)
+	checkRefused(t, "the holder's read", tryOp(t, mod.OpReadMessages, readQuery(holder), inboxRead(u, id)), true)
+	checkRowsUnchanged(t, mod, rows)
 }
 
 // askedAbout answers whether id is among the actors asked.

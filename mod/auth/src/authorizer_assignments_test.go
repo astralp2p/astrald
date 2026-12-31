@@ -88,11 +88,14 @@ func boundModule(t *testing.T, node *leafNode, configured []*auth.AuthorizerAssi
 func endpointOf(t *testing.T, mod *Module, action string, actor *astral.Identity) string {
 	t.Helper()
 
-	h, ok := mod.external.Get(externalKey(action, actor))
-	if !ok {
+	list, _ := mod.external.Get(externalKey(action, actor))
+	if len(list) == 0 {
 		return ""
 	}
-	return h.config.Endpoint
+	if len(list) > 1 {
+		t.Fatalf("%v authorizers for %v %v; want one", len(list), action, actor)
+	}
+	return list[0].config.Endpoint
 }
 
 // TestActorAssignmentPrecedesActionWide: the actor's own authority answers for
@@ -117,7 +120,7 @@ func TestActorAssignmentPrecedesActionWide(t *testing.T) {
 		t.Fatal("another actor did not reach the action-wide authority")
 	}
 
-	mod.RemoveExternalAuthorizer("test.action", player)
+	mod.RemoveExternalAuthorizer("test.action", player, "")
 	if !mod.Authorize(ctx, action(player)) {
 		t.Fatal("removing the actor's assignment did not restore the action-wide one")
 	}
@@ -147,7 +150,7 @@ func TestAssignmentsSurviveReload(t *testing.T) {
 		t.Fatalf("actor endpoint after reload: %q", got)
 	}
 
-	if err := second.RemoveAuthorizer(ctx, "test.action", player); err != nil {
+	if err := second.RemoveAuthorizer(ctx, "test.action", player, ""); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 

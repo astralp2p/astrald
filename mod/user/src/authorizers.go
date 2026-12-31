@@ -103,6 +103,7 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*shell.OpenShellAction](mod.isUser),
 		authmod.Func[*authapi.RegisterSignerAction](mod.isUser),
 		authmod.Func[*authapi.ManageAuthorizerAction](mod.isUser),
+		authmod.Func[*authapi.AskAuthorizationAction](mod.isUser),
 	}
 }
 

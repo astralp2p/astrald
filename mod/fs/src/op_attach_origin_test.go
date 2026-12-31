@@ -29,7 +29,12 @@ type attachAuth struct {
 	actions []authapi.Authorizable
 }
 
-func (a *attachAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (a *attachAuth) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	a.actions = append(a.actions, action)
 	return a.verdict
 }
