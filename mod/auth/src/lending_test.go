@@ -170,6 +170,38 @@ func TestAnAstralAuthorityApprovesItselfThroughNobody(t *testing.T) {
 	}
 }
 
+// TestAnAuthorityOnOnePathIsAskedOnAnother: the authority holds a contract from the issuer and lends to the app, so it
+// is not asked about the issuer on that path. The app's own contract from the issuer leads to it by another path, where
+// it is asked, although the other authority of the issuer refused on both.
+func TestAnAuthorityOnOnePathIsAskedOnAnother(t *testing.T) {
+	issuer, app, authority := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
+	toAuthority := indexed{issuer, authority, time.Hour, testClause(1)}
+	through := indexed{authority, app, time.Hour, testClause(0)}
+	direct := indexed{issuer, app, time.Hour, testClause(0)}
+
+	// why both orders: the walk takes the contracts of the app as the index lists them.
+	for name, contracts := range map[string][]indexed{
+		"through the authority first": {toAuthority, through, direct},
+		"directly first":              {toAuthority, direct, through},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mod := admitModule(t)
+			mod.AddExternalAuthorizer("test.action", issuer, ExternalConfig{Endpoint: "refusing"}, &stubAsk{})
+			mod.AddExternalAuthorizer("test.action", issuer, ExternalConfig{Endpoint: "astral://authority:decide", Timeout: 5 * time.Second}, &astralAuthorizer{
+				node:    ackingNode{silentNode{id: astral.GenerateIdentity()}},
+				resolve: func(string) (*astral.Identity, error) { return authority, nil },
+				name:    "authority",
+				path:    "decide",
+			})
+			indexAll(t, mod, contracts...)
+
+			if !mod.Authorize(astral.NewContext(nil), action(app)) {
+				t.Fatal("the authority allows the issuer, and the app is refused")
+			}
+		})
+	}
+}
+
 // ackingNode reads one question of every query and answers it with an ack.
 type ackingNode struct{ silentNode }
 

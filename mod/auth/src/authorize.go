@@ -42,7 +42,7 @@ type walk struct {
 	action  astral.Object
 	holder  authapi.Authorizable // holds the actor of action
 	visited map[string]struct{}  // the identities on the path
-	refused map[string]struct{}  // the questions no external authority allowed
+	refused map[string]struct{}  // the questions refused, each with the endpoints asked
 }
 
 func (mod *Module) newWalk(action astral.Object) (*walk, bool) {
@@ -198,14 +198,19 @@ func (w *walk) external(ctx *astral.Context, hopsBelow int, constraints []*astra
 		w.mod.log.Errorv(1, "external authorizer %v: %v", w.action.ObjectType(), err)
 		return false
 	}
-	// why: two contracts can lead to one issuer, and within a walk its answer does not change.
-	if _, asked := w.refused[id.String()]; asked {
+	// why: two contracts can lead to one issuer, and within a walk the answer of an authority does not change.
+	// why the endpoints too: the path decides which authorities are asked, and one it left out has refused nothing.
+	key := id.String()
+	for _, h := range authorizers {
+		key += " " + h.config.Endpoint
+	}
+	if _, asked := w.refused[key]; asked {
 		return false
 	}
 	if askAny(ctx, authorizers, question) {
 		return true
 	}
-	w.refused[id.String()] = struct{}{}
+	w.refused[key] = struct{}{}
 	return false
 }
 
