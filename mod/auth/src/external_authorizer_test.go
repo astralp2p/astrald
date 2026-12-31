@@ -38,18 +38,18 @@ func (s *stubAsk) Ask(_ *astral.Context, question astral.Object) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	action, ok := authapi.ActorOf(askedAction(question))
-	if !ok {
-		return false, fmt.Errorf("%v is not an action", question.ObjectType())
+	parties := partiesOf(question)
+	if len(parties) == 0 {
+		return false, fmt.Errorf("%v is not a question", question.ObjectType())
 	}
-	s.asked = append(s.asked, action.Actor())
+	s.asked = append(s.asked, parties[0])
 	s.questions = append(s.questions, question)
 
 	if s.err != nil {
 		return false, s.err
 	}
 	if s.allow != nil {
-		return s.allow[action.Actor().String()], nil
+		return s.allow[parties[0].String()], nil
 	}
 
 	return s.answer, nil

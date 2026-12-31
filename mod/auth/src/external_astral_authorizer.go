@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,12 +74,12 @@ func (a *astralAuthorizer) Ask(ctx *astral.Context, question astral.Object) (boo
 
 	// why: an authority asked whether it may act would have to answer the
 	// question before it could answer the question.
-	holder, ok := auth.ActorOf(askedAction(question))
-	if !ok {
-		return false, errors.New("the question names no actor")
+	parties := partiesOf(question)
+	if len(parties) == 0 {
+		return false, errors.New("the question names no party")
 	}
-	if holder.Actor().IsEqual(target) {
-		return false, errors.New("the authority cannot be the actor")
+	if slices.ContainsFunc(parties, target.IsEqual) {
+		return false, errors.New("the authority cannot be a party to the question")
 	}
 
 	conn, err := a.route(ctx, target)
@@ -109,12 +110,18 @@ func (a *astralAuthorizer) Ask(ctx *astral.Context, question astral.Object) (boo
 	return allow, nil
 }
 
-// askedAction returns the action a question is about.
-func askedAction(question astral.Object) astral.Object {
-	if c, ok := question.(*auth.ConstrainedAction); ok {
-		return c.Action
+// partiesOf returns the identities a question is about, or none when it is not a question.
+func partiesOf(question astral.Object) []*astral.Identity {
+	switch q := question.(type) {
+	case *auth.IssueQuestion:
+		return []*astral.Identity{q.Issuer, q.Subject}
+	case *auth.ConstrainedAction:
+		return partiesOf(q.Action)
 	}
-	return question
+	if holder, ok := auth.ActorOf(question); ok {
+		return []*astral.Identity{holder.Actor()}
+	}
+	return nil
 }
 
 // route routes the question to the target and returns the asker's end of it.

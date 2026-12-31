@@ -61,6 +61,9 @@ type opRequestContractArgs struct {
 // of the request, each answer to it as it arrives, and its result: the one
 // link from this node to the app that names the request.
 //
+// Clauses for actions that apps own take another way: this node issues the
+// contract itself (issueLink), and files no request.
+//
 // note: the live link is read from the auth index; the walk decides at use
 // what it authorizes.
 func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.IncomingQuery, args opRequestContractArgs) error {
@@ -102,10 +105,16 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	if len(asked) == 0 {
 		return ch.Send(astral.Err(ErrNoClauses))
 	}
-	for _, c := range asked {
-		if err := authapi.ValidateClause(c, true); err != nil {
+	owned, err := appOwned(asked)
+	if err != nil {
+		return ch.Send(astral.Err(err))
+	}
+	if owned {
+		link, err := mod.issueLink(ctx, app, asked)
+		if err != nil {
 			return ch.Send(astral.Err(err))
 		}
+		return ch.Send(link)
 	}
 
 	self := mod.node.Identity()
