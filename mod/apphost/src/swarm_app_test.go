@@ -33,7 +33,12 @@ type powerAuth struct {
 	powers map[string][]string // node identity → the roles the test set
 }
 
-func (a *powerAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (a *powerAuth) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	return slices.Contains(a.powers[action.Actor().String()], action.ObjectType())
 }
 

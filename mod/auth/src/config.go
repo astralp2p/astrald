@@ -36,9 +36,8 @@ type ExternalConfig struct {
 	TokenFile  string `yaml:"token_file,omitempty"`
 	TokenEnv   string `yaml:"token_env,omitempty"`
 
-	// Actions are the object types this authority decides. An action type names
-	// one authority only: a second would make the decision an OR across
-	// authorities, and an authority that can be outvoted is not one.
+	// Actions are the object types this authority decides. Several authorities
+	// may decide one action type, and then one yes is enough.
 	Actions []string `yaml:"actions"`
 
 	// Timeout bounds one question. An authorization sits inside whatever the

@@ -137,12 +137,9 @@ tools call the `messaging.Module` methods under the bearer's identity.
 * The module registers no rule for `mod.messaging.read_mailbox_action`. Another
   registered handler or the external authority the node names for the action
   grants a delegated read. A node with neither refuses every delegated read.
-* No contract carries `mod.messaging.read_mailbox_action`. The action refuses
-  every permit, constrained or not (astral-go `api/messaging`
-  `ReadMailboxAction.ApplyConstraints`), so auth's chain walk passes no
-  contract link for it, and auth asks the handlers and the external authority
-  about the caller alone. The astral-go `ReadMailboxAction` doc comment holds
-  the reason no contract carries the action.
+* A contract lends `mod.messaging.read_mailbox_action` only from an issuer that
+  the external authority allows the same read. A contract from the mailbox's own
+  identity lends nothing by itself.
 * `authorizers.go` registers no handler for `send_message_action`,
   `receive_message_action` or `read_mailbox_action`; an external authority
   answers them.

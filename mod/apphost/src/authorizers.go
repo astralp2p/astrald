@@ -27,6 +27,7 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.ByRole[*apphost.HostedIdentityRole, *objects.RegisterFinderAction](),
 		authmod.ByRole[*apphost.HostedIdentityRole, *objects.RegisterSearcherAction](),
 		authmod.ByRole[*apphost.HostedIdentityRole, *indexing.RegisterIndexerAction](),
+		authmod.ByRole[*apphost.HostedIdentityRole, *authapi.AskAuthorizationAction](),
 		authmod.Func[*user.SeeSwarmAction](mod.seesAppEntry),
 	}
 }

@@ -50,3 +50,18 @@ func HopsBelow(ctx *astral.Context) int {
 	hops, _ := ctx.Value(hopsBelowKey{}).(int)
 	return hops
 }
+
+type withoutExternalKey struct{}
+
+// WithoutExternal returns a copy of ctx under which no external authority is asked, neither by the walk it is passed to
+// nor by a walk a handler of that one starts.
+func WithoutExternal(ctx *astral.Context) *astral.Context {
+	marked := ctx.WithFilters(ctx.Filters()...)
+	marked.Context = context.WithValue(marked.Context, withoutExternalKey{}, true)
+	return marked
+}
+
+// AsksExternal reports whether a walk under ctx may ask an external authority.
+func AsksExternal(ctx *astral.Context) bool {
+	return ctx.Value(withoutExternalKey{}) == nil
+}

@@ -163,7 +163,12 @@ func (a *swarmAuth) SignedContracts() authmod.ContractQueryBuilder {
 	return hostedQuery{refused: a.refuse[apphostapi.HostedIdentityRole{}.ObjectType()]}
 }
 
-func (a *swarmAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (a *swarmAuth) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	if allowed, ok := a.answers(action); ok {
 		return allowed
 	}

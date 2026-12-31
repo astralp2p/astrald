@@ -14,7 +14,7 @@ func TestAuthorizersAreTheAuthRows(t *testing.T) {
 	for _, h := range (&Module{}).Authorizers() {
 		got = append(got, h.ActionType())
 	}
-	want := []string{authapi.ManageAuthorizerAction{}.ObjectType(), shellapi.SudoAction{}.ObjectType()}
+	want := []string{authapi.ManageAuthorizerAction{}.ObjectType(), authapi.AskAuthorizationAction{}.ObjectType(), shellapi.SudoAction{}.ObjectType()}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Authorizers asks %q; want %q", got, want)
 	}

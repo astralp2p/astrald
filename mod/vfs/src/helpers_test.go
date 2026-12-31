@@ -183,7 +183,12 @@ func (a *fakeAuth) clause(action astral.Object, actor, vfs *astral.Identity) {
 	a.clauses[clauseKey(action.ObjectType(), actor, vfs)] = true
 }
 
-func (a *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+func (a *fakeAuth) Authorize(ctx *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	a.mu.Lock()
 	a.asked = append(a.asked, action)
 	a.mu.Unlock()

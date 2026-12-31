@@ -18,6 +18,8 @@ var opActions = map[string][]string{
 	"apphost.unhold_object":     {"why: deletes the caller's own holds"},
 	"apphost.whoami":            {"why: answers the caller's own identity"},
 
+	"auth.add_authorizer":    {"auth.ManageAuthorizerAction"},
+	"auth.authorize":         {"auth.AskAuthorizationAction"},
 	"auth.list_authorizers":  {"auth.ManageAuthorizerAction"},
 	"auth.remove_authorizer": {"auth.ManageAuthorizerAction"},
 	"auth.set_authorizer":    {"auth.ManageAuthorizerAction"},

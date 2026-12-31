@@ -4,7 +4,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
@@ -17,7 +16,7 @@ type grantingIndexAuth struct {
 	asked atomic.Uint64
 }
 
-func (a *grantingIndexAuth) Authorize(*astral.Context, auth.Authorizable) bool {
+func (a *grantingIndexAuth) Authorize(*astral.Context, astral.Object) bool {
 	a.asked.Add(1)
 	return true
 }

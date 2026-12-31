@@ -11,13 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/astral/log"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // stubAsk answers from a script and records the actors it was asked about,
@@ -27,12 +27,23 @@ type stubAsk struct {
 	err    error
 	asked  []*astral.Identity
 	answer bool
+
+	mu        sync.Mutex
+	questions []astral.Object
 }
 
 func (s *stubAsk) String() string { return "stub://authority" }
 
-func (s *stubAsk) Ask(_ *astral.Context, action authapi.Authorizable) (bool, error) {
+func (s *stubAsk) Ask(_ *astral.Context, question astral.Object) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	action, ok := authapi.ActorOf(askedAction(question))
+	if !ok {
+		return false, fmt.Errorf("%v is not an action", question.ObjectType())
+	}
 	s.asked = append(s.asked, action.Actor())
+	s.questions = append(s.questions, question)
 
 	if s.err != nil {
 		return false, s.err
@@ -44,13 +55,18 @@ func (s *stubAsk) Ask(_ *astral.Context, action authapi.Authorizable) (bool, err
 	return s.answer, nil
 }
 
-func (s *stubAsk) askedAbout(id *astral.Identity) bool {
+func (s *stubAsk) askedAbout(id *astral.Identity) bool { return s.timesAskedAbout(id) > 0 }
+
+func (s *stubAsk) timesAskedAbout(id *astral.Identity) (n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	for _, a := range s.asked {
 		if a.IsEqual(id) {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // withAuthority wires a stub authority over the module's test.action.
@@ -137,9 +153,9 @@ func TestExternalAuthorityIsNotAskedWhenAContractAllows(t *testing.T) {
 	}
 }
 
-// TestAuthorityIsNotAskedAboutAnIssuer: the authority is not a role, so it answers for the caller alone and an
-// issuer it permits passes nothing to the contract's subject.
-func TestAuthorityIsNotAskedAboutAnIssuer(t *testing.T) {
+// TestAuthorityAnswersForAnIssuer: an identity the authority permits lends the action by contract, and the authority
+// is asked about the issuer before the caller. Without the contract it lends nothing.
+func TestAuthorityAnswersForAnIssuer(t *testing.T) {
 	mod := testModule(t)
 	ctx := astral.NewContext(nil)
 	issuer := astral.GenerateIdentity()
@@ -150,14 +166,14 @@ func TestAuthorityIsNotAskedAboutAnIssuer(t *testing.T) {
 	stub := withAuthority(t, mod)
 	stub.allow = map[string]bool{issuer.String(): true}
 
-	if mod.Authorize(ctx, action(subject)) {
-		t.Fatal("a subject whose issuer the authority permits was allowed")
+	if !mod.Authorize(ctx, action(subject)) {
+		t.Fatal("a subject whose issuer the authority permits was refused")
 	}
-	if stub.askedAbout(issuer) {
-		t.Fatal("the authority was asked about the issuer")
+	if !stub.askedAbout(issuer) || stub.askedAbout(subject) {
+		t.Fatalf("the authority was asked about %v; want the issuer alone", stub.asked)
 	}
-	if !stub.askedAbout(subject) {
-		t.Fatal("the authority was not asked about the caller")
+	if mod.Authorize(ctx, action(astral.GenerateIdentity())) {
+		t.Fatal("an identity without a contract was allowed")
 	}
 }
 
@@ -304,7 +320,7 @@ func TestHTTPAuthoritySendsTheAction(t *testing.T) {
 func TestEncodeActionMatchesTheChannel(t *testing.T) {
 	a := action(astral.GenerateIdentity())
 
-	posted, err := encodeAction(a)
+	posted, err := encodeQuestion(a)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
@@ -546,14 +562,21 @@ func TestNewAskerSelectsTheTransport(t *testing.T) {
 	}
 }
 
-func TestConfigAssignmentsRefusesTwoAuthoritiesForOneAction(t *testing.T) {
-	_, err := configAssignments([]ExternalConfig{
+func TestConfigAssignmentsTakesSeveralAuthoritiesForOneAction(t *testing.T) {
+	list, err := configAssignments([]ExternalConfig{
 		{Endpoint: "http://first/authorize", Actions: []string{"test.action"}},
 		{Endpoint: "http://second/authorize", Actions: []string{"test.action"}},
 	})
+	if err != nil || len(list) != 2 {
+		t.Fatalf("assignments %v, %v; want two", list, err)
+	}
 
+	_, err = configAssignments([]ExternalConfig{
+		{Endpoint: "http://first/authorize", Actions: []string{"test.action"}},
+		{Endpoint: "http://first/authorize", Actions: []string{"test.action"}, TokenValue: "s3cr3t"},
+	})
 	if err == nil {
-		t.Fatal("two authorities were accepted for one action type")
+		t.Fatal("one endpoint was accepted twice for one action type")
 	}
 }
 
@@ -588,12 +611,12 @@ func TestAddAssignmentAppliesDefaults(t *testing.T) {
 		t.Fatalf("add: %v", err)
 	}
 
-	h, ok := mod.external.Get("test.action")
-	if !ok {
-		t.Fatal("no authorizer registered for the assigned action")
+	list, _ := mod.external.Get("test.action")
+	if len(list) != 1 {
+		t.Fatalf("%v authorizers registered for the assigned action; want one", len(list))
 	}
-	if h.config.Timeout != defaultExternal.Timeout {
-		t.Fatalf("timeout: got %v, want %v", h.config.Timeout, defaultExternal.Timeout)
+	if got := list[0].config.Timeout; got != defaultExternal.Timeout {
+		t.Fatalf("timeout: got %v, want %v", got, defaultExternal.Timeout)
 	}
 }
 
@@ -629,13 +652,5 @@ func TestAddExternalAuthorizerTakesAnyAsk(t *testing.T) {
 
 	if !mod.Authorize(ctx, action(astral.GenerateIdentity())) {
 		t.Fatal("an ask added without configuration did not decide")
-	}
-}
-
-func TestExternalAuthorizerIsATypedHandler(t *testing.T) {
-	var h any = NewExternalAuthorizer(log.New(astral.GenerateIdentity()), "test.action", ExternalConfig{}, &stubAsk{})
-
-	if _, ok := h.(authmod.TypedHandler); !ok {
-		t.Fatal("the authorizer is not a TypedHandler")
 	}
 }

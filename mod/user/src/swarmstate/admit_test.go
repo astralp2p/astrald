@@ -209,6 +209,13 @@ func TestAnchorsByKind(t *testing.T) {
 			Issuer: u.id, Subject: m.id, Clauses: append([]*auth.Clause{nil}, memberM.Clauses...)}}, Reject},
 		{"MembershipWithDelegableRoleRejected", nil, delegable(t, membership(t, u, m), u, m), Reject},
 		{"ContractWithConstraintsTheActionTakesNotRejected", nil, constrained(t, contract(t, u, x, user.AdoptNodeAction{}.ObjectType(), later), u, x), Reject},
+		// why accepted: an app may register the type on this node later.
+		{"ContractOfAnUnknownTypeFromUser", nil, contract(t, u, x, "wiki.unknown_action", later), Accept},
+		{"ContractOfAnUnknownTypeFromMember", []astral.Object{memberM}, contract(t, m, x, "wiki.unknown_action", later), Accept},
+		{"ContractOfAnUnknownTypeFromStrangerNotYet", nil, contract(t, x, y, "wiki.unknown_action", later), NotYet},
+		{"UnknownTypeBesideADelegableRoleRejected", nil,
+			withClause(t, delegable(t, contract(t, u, x, hostedRole, later), u, x), "wiki.unknown_action", u, x), Reject},
+		{"MembershipWithAnUnknownTypeRejected", nil, withClause(t, memberM, "wiki.unknown_action", u, m), Reject},
 	}
 	tests = append(tests, requestCases(t, u, m)...)
 	tests = append(tests, answerCases(t, u, m)...)

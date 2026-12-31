@@ -29,7 +29,12 @@ type fakeAuth struct {
 	asked []authapi.Authorizable
 }
 
-func (f *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+func (f *fakeAuth) Authorize(ctx *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	f.record(action)
 	return f.allow
 }

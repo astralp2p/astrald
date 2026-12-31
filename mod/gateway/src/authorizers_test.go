@@ -104,7 +104,12 @@ type useGatewayPolicy struct {
 	banned  []*astral.Identity
 }
 
-func (a *useGatewayPolicy) Authorize(ctx *astral.Context, action authapi.Authorizable) bool {
+func (a *useGatewayPolicy) Authorize(ctx *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	if action.Actor().IsZero() || slices.ContainsFunc(a.banned, action.Actor().IsEqual) {
 		return false
 	}

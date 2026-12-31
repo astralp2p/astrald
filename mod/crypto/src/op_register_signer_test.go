@@ -43,7 +43,12 @@ type signerAuth struct {
 	asked   atomic.Int32
 }
 
-func (a *signerAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (a *signerAuth) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	if _, ok := action.(*authapi.RegisterSignerAction); ok {
 		a.asked.Add(1)
 		return a.verdict.Load()

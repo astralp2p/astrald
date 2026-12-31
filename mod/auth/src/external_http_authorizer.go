@@ -26,15 +26,15 @@ type httpAuthorizer struct {
 	token  string
 }
 
-// encodeAction wraps the action in the canonical astral json envelope, the same
+// encodeQuestion wraps the question in the canonical astral json envelope, the same
 // one channel.JSONSender writes, so an authority decodes what it would decode
 // off a channel and the two transports carry identical bytes.
-func encodeAction(action auth.Authorizable) ([]byte, error) {
-	envelope := astral.JSONAdapter{Type: action.ObjectType()}
+func encodeQuestion(question astral.Object) ([]byte, error) {
+	envelope := astral.JSONAdapter{Type: question.ObjectType()}
 
-	payload, err := json.Marshal(action)
+	payload, err := json.Marshal(question)
 	if err != nil {
-		return nil, fmt.Errorf("encode action: %w", err)
+		return nil, fmt.Errorf("encode question: %w", err)
 	}
 	envelope.Object = payload
 
@@ -82,13 +82,13 @@ func newHTTPAuthorizer(config ExternalConfig) (*httpAuthorizer, error) {
 
 func (a *httpAuthorizer) String() string { return a.url }
 
-// Ask posts the action and reads the answer.
+// Ask posts the question and reads the answer.
 //
 // why the answer is a body and not a status: a proxy answering 200 with its own
 // error page would otherwise read as permission. A body that does not parse
 // into the one field is an error, and an error refuses.
-func (a *httpAuthorizer) Ask(ctx *astral.Context, action auth.Authorizable) (bool, error) {
-	body, err := encodeAction(action)
+func (a *httpAuthorizer) Ask(ctx *astral.Context, question astral.Object) (bool, error) {
+	body, err := encodeQuestion(question)
 	if err != nil {
 		return false, err
 	}

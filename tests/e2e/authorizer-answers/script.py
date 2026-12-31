@@ -3,7 +3,7 @@
 
 `auth.set_authorizer` assigns an external authority to an action type. node1
 asks it last, after its modules and the contract chain, whenever it authorizes
-that action for the direct caller (`mod/auth/src/authorize.go`). With an
+that action (`mod/auth/src/authorize.go`). With an
 `astral://<identity>:<op>` endpoint the authority is an app: node1 sends it the
 action as a query, and only an `ack` back allows
 (`mod/auth/src/external_astral_authorizer.go`).

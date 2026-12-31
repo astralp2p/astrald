@@ -97,7 +97,12 @@ type swarmRoles struct {
 	members, managers []*astral.Identity
 }
 
-func (s *swarmRoles) Authorize(_ *astral.Context, a authapi.Authorizable) bool {
+func (s *swarmRoles) Authorize(_ *astral.Context, object astral.Object) bool {
+	a, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	switch a.(type) {
 	case *user.SwarmManagerRole:
 		return slices.ContainsFunc(s.managers, a.Actor().IsEqual)
@@ -206,7 +211,12 @@ type asked struct {
 	roles []*astral.Identity
 }
 
-func (s *asked) Authorize(ctx *astral.Context, a authapi.Authorizable) bool {
+func (s *asked) Authorize(ctx *astral.Context, object astral.Object) bool {
+	a, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	if _, ok := a.(*user.SwarmMemberRole); ok {
 		s.roles = append(s.roles, a.Actor())
 	}

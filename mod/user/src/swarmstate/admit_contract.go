@@ -1,6 +1,7 @@
 package swarmstate
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/astralp2p/astral-go/api/apphost"
@@ -22,7 +23,7 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Reject
 	}
 
-	if !validClauses(sc.Contract) {
+	if !validClauses(sc.Contract) && (user.IsMembership(sc.Contract) || !awaitsType(sc.Contract)) {
 		return Reject
 	}
 
@@ -57,4 +58,15 @@ func admitContract(set View, swarmUser *astral.Identity, sc *auth.SignedContract
 		return Accept
 	}
 	return anchoredIf(IsMember(set, swarmUser, sc.Issuer) || IsMember(set, swarmUser, sc.Subject))
+}
+
+// awaitsType reports whether the clauses of c that auth.ValidateClause refuses each name a type this node does not know.
+//
+// why the set takes such a contract: an app registers its types on each node by itself, so nodes meet the contract
+// before the type or after it, and a Reject is final. The contract grants nothing where the type is unknown.
+func awaitsType(c *auth.Contract) bool {
+	return !slices.ContainsFunc(c.Clauses, func(p *auth.Clause) bool {
+		err := auth.ValidateClause(p, false)
+		return err != nil && !errors.Is(err, auth.ErrUnknownType)
+	})
 }

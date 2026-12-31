@@ -31,7 +31,12 @@ type recordingAuth struct {
 	actions []authapi.Authorizable
 }
 
-func (a *recordingAuth) Authorize(_ *astral.Context, action authapi.Authorizable) bool {
+func (a *recordingAuth) Authorize(_ *astral.Context, object astral.Object) bool {
+	action, ok := object.(authapi.Authorizable)
+	if !ok {
+		return false
+	}
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)

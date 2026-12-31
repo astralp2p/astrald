@@ -64,8 +64,8 @@ func newAstralAuthorizer(mod *Module, config ExternalConfig) (*astralAuthorizer,
 
 func (a *astralAuthorizer) String() string { return astralScheme + a.name + ":" + a.path }
 
-// Ask sends the action to the authority and reads one object back. The context bounds the send and the receive.
-func (a *astralAuthorizer) Ask(ctx *astral.Context, action auth.Authorizable) (bool, error) {
+// Ask sends the question to the authority and reads one object back. The context bounds the send and the receive.
+func (a *astralAuthorizer) Ask(ctx *astral.Context, question astral.Object) (bool, error) {
 	target, err := a.resolveTarget()
 	if err != nil {
 		return false, err
@@ -73,7 +73,11 @@ func (a *astralAuthorizer) Ask(ctx *astral.Context, action auth.Authorizable) (b
 
 	// why: an authority asked whether it may act would have to answer the
 	// question before it could answer the question.
-	if action.Actor().IsEqual(target) {
+	holder, ok := auth.ActorOf(askedAction(question))
+	if !ok {
+		return false, errors.New("the question names no actor")
+	}
+	if holder.Actor().IsEqual(target) {
 		return false, errors.New("the authority cannot be the actor")
 	}
 
@@ -89,7 +93,7 @@ func (a *astralAuthorizer) Ask(ctx *astral.Context, action auth.Authorizable) (b
 	defer stop()
 
 	ch := channel.New(conn)
-	if err = ch.Send(action); err != nil {
+	if err = ch.Send(question); err != nil {
 		return false, contextErr(ctx, err)
 	}
 
@@ -103,6 +107,14 @@ func (a *astralAuthorizer) Ask(ctx *astral.Context, action auth.Authorizable) (b
 	_, allow := obj.(*astral.Ack)
 
 	return allow, nil
+}
+
+// askedAction returns the action a question is about.
+func askedAction(question astral.Object) astral.Object {
+	if c, ok := question.(*auth.ConstrainedAction); ok {
+		return c.Action
+	}
+	return question
 }
 
 // route routes the question to the target and returns the asker's end of it.

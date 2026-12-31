@@ -36,11 +36,17 @@ type Module struct {
 	// note: handlersMu serializes the read-modify-write of handlers in Add, so no registration is lost.
 	handlersMu sync.RWMutex
 
-	// note: one external authorizer per action type and actor, keyed by externalKey.
-	external sig.Map[string, *ExternalAuthorizer]
+	// note: the external authorizers of an action type and actor, keyed by externalKey. externalMu serializes the
+	// read-modify-write of a list; a stored list never changes.
+	external   sig.Map[string, []*ExternalAuthorizer]
+	externalMu sync.Mutex
 
-	// note: authorizers persists the assignments at /mod/auth/authorizers and feeds external.
+	// note: authorizers persists the assignments at /mod/auth/authorizers and feeds external. saved is the set as this
+	// module last wrote or restored it, guarded by authorizersMu; a stored list never changes.
+	// why not read back through authorizers: the tree reports a write to its value later, so the value can still hold an
+	// older set when the next one is built from it.
 	authorizers   tree.Value[*authmod.AuthorizerAssignments]
+	saved         []*authapi.AuthorizerAssignment
 	authorizersMu sync.Mutex
 
 	// note: configured holds the auth.yaml assignments, written to the tree on every start.

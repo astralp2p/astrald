@@ -43,13 +43,13 @@ func role(typ string, delegation uint8) *authapi.Clause {
 }
 
 // TestIndexRefusesInvalidClauses: the index refuses, and stores nothing of, a contract with a role
-// delegable past its subject, constraints an action takes not, an unknown type, a bare role check or a nil clause,
+// delegable past its subject, constraints an action takes not, a type that is no action, a bare role check or a nil clause,
 // beside a valid clause.
 func TestIndexRefusesInvalidClauses(t *testing.T) {
 	for name, bad := range map[string]*authapi.Clause{
 		"swarm_member_role at delegation 1": role(user.SwarmMemberRole{}.ObjectType(), 1),
 		"a constrained adopt_node_action":   {Type: astral.String8(user.AdoptNodeAction{}.ObjectType()), Constraints: ackBundle(t)},
-		"an unknown type":                   {Type: "mod.nope.action"},
+		"an object that is no action":       {Type: "string8"},
 		"a bare role check":                 {Type: astral.String8(authapi.RoleCheck{}.ObjectType())},
 		"a nil clause":                      nil,
 	} {
