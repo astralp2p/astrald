@@ -857,10 +857,11 @@ func TestPullerSizeCapIsTheStoreCap(t *testing.T) {
 }
 
 // TestCheckEntry: an answer is the entry when its ObjectID is the ID of the
-// ref; another object is no entry, and an entry of a type with no blueprint is
-// rejected.
+// ref; another object is no entry, and an entry that does not decode, for want
+// of a blueprint or for its payload, is rejected.
 func TestCheckEntry(t *testing.T) {
 	entry, unknown := astral.NewString8("entry"), astral.NewUnparsedObject("test.no_blueprint", []byte{1})
+	malformed := astral.NewUnparsedObject(entry.ObjectType(), []byte{9, 1})
 	refTo := func(obj astral.Object) *user.SwarmStateRef {
 		return &user.SwarmStateRef{ID: mustID(t, obj), Kind: astral.String8(obj.ObjectType())}
 	}
@@ -868,12 +869,14 @@ func TestCheckEntry(t *testing.T) {
 	if got, err := checkEntry(refTo(entry), entry); err != nil || got != astral.Object(entry) {
 		t.Errorf("check the entry = %v, %v; want the entry", got, err)
 	}
-	for _, other := range []astral.Object{astral.NewString8("other"), unknown} {
+	for _, other := range []astral.Object{astral.NewString8("other"), unknown, malformed} {
 		if got, err := checkEntry(refTo(entry), other); got != nil || err == nil || errors.Is(err, swarmsync.ErrRejected) {
 			t.Errorf("check %v under another ID = %v, %v; want an error that is no rejection", other, got, err)
 		}
 	}
-	if got, err := checkEntry(refTo(unknown), unknown); got != nil || !errors.Is(err, swarmsync.ErrRejected) {
-		t.Errorf("check a type with no blueprint = %v, %v; want %v", got, err, swarmsync.ErrRejected)
+	for _, obj := range []astral.Object{unknown, malformed} {
+		if got, err := checkEntry(refTo(obj), obj); got != nil || !errors.Is(err, swarmsync.ErrRejected) {
+			t.Errorf("check %v = %v, %v; want %v", obj, got, err, swarmsync.ErrRejected)
+		}
 	}
 }

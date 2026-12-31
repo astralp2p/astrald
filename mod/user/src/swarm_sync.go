@@ -264,8 +264,8 @@ func (mod *Module) readSwarmEntry(ctx *astral.Context, peer *astral.Identity, re
 	return checkEntry(ref, entry)
 }
 
-// checkEntry returns entry when it is the one ref names. An entry of a type
-// with no blueprint wraps swarmsync.ErrRejected.
+// checkEntry returns entry when it is the one ref names. The error of an entry
+// this node cannot decode wraps swarmsync.ErrRejected.
 // why the ID first: another object under an ID must not get that ID rejected.
 func checkEntry(ref *user.SwarmStateRef, entry astral.Object) (astral.Object, error) {
 	id, err := astral.ResolveObjectID(entry)
@@ -273,7 +273,7 @@ func checkEntry(ref *user.SwarmStateRef, entry astral.Object) (astral.Object, er
 		return nil, fmt.Errorf("the peer answered %v, not the entry %v", id, ref.ID)
 	}
 	if _, ok := entry.(*astral.UnparsedObject); ok {
-		return nil, fmt.Errorf("%w: %w: %v", swarmsync.ErrRejected, astral.ErrBlueprintNotFound, entry.ObjectType())
+		return nil, fmt.Errorf("%w: a %v that does not decode", swarmsync.ErrRejected, entry.ObjectType())
 	}
 	return entry, nil
 }
