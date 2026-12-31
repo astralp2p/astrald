@@ -17,8 +17,7 @@ node calls back, an authority, a bait.
 """
 
 NODE_FIELDS = ("endpoint", "token", "identity", "root", "tcp_port",
-               "lan_endpoint", "mcp_url", "serves_mcp", "authority_url",
-               "restarts", "host_ip")
+               "lan_endpoint", "restarts", "host_ip")
 
 
 def node_entry(**known) -> dict:

@@ -105,7 +105,7 @@ class TestRender(unittest.TestCase):
 
     def test_an_unknown_placeholder_is_refused(self):
         for text in ("{facts.object_id}", "{node9.identity}",
-                     "{node2.mcp_url}", "{node2.endpoint}"):
+                     "{node2.lan_endpoint}", "{node2.endpoint}"):
             with self.subTest(text=text):
                 t = SimpleNamespace(name="t", dir=self.root, facts=[])
                 (self.root / "prompt.md").write_text(text)

@@ -80,17 +80,30 @@ $ astral-query user.info -out json
 
 ## Access for apps and AI agents
 
-An app registration waits for an approver, so the user creates an agent's identity and token with `mcp.create_agent`, under the user's token:
+An agent registers as an app does, with [`apphost.register`](https://github.com/astralp2p/astral-docs/blob/master/protocols/apphost/ops/apphost.register.md). The call waits until an approver answers it:
+
+```shellsession
+$ echo '{"Type":"mod.apphost.register_request","Object":{"Name":"agent"}}' \
+    | astral-query apphost.register -in json -out json
+```
+
+Meanwhile, in another session, the user finds the request and approves it, under the user's token:
 
 ```shellsession
 $ export ASTRALD_APPHOST_TOKEN=b9c2e1a3d4f5867a
-$ astral-query mcp.create_agent -alias agent -out json
-{"Type":"mcp.agent","Object":{"Identity":"02f40933...","Alias":"agent","Token":"h4d8s2w6y1b9t3n7","ExpiresAt":"2027-11-06T00:49:56Z"}}
+$ astral-query user.swarm_requests -out json
+$ astral-query user.answer_request -id data1... -answer approve -as user -out json
+```
+
+The registration then answers the agent's identity and token:
+
+```shellsession
+{"Type":"apphost.access_token","Object":{"Identity":"02f40933...","Token":"h4d8s2w6y1b9t3n7","ExpiresAt":"2036-11-06T00:49:56Z"}}
 $ ASTRALD_APPHOST_TOKEN=h4d8s2w6y1b9t3n7 astral-query apphost.whoami -out json
 {"Type":"identity","Object":"02f40933..."}
 ```
 
-Each further action is a contract the user signs for the agent. The agent never needs the user's token, the manager's token or the words. Apps register with [`apphost.register`](https://github.com/astralp2p/astral-docs/blob/master/protocols/apphost/ops/apphost.register.md): the node files a registration request in the user's swarm state, and the call waits until an approver answers it. The node, the user and the appointed manager answer with `user.answer_request`, as the node (`as=node`, the default) when the node holds the approve permit, or as the user (`as=user`) when the node holds or binds the user key; `user.swarm_requests` lists the open requests. A node approves the registration of an app it hosts itself only when `apphost.yaml` sets `register_auto_approve: true`, which is off by default.
+Each further action is a contract the user signs for the agent. The agent never needs the user's token, the manager's token or the words. For `apphost.register`, the node files a registration request in the user's swarm state, and the call waits until an approver answers it. The node, the user and the appointed manager answer with `user.answer_request`, as the node (`as=node`, the default) when the node holds the approve permit, or as the user (`as=user`) when the node holds or binds the user key; `user.swarm_requests` lists the open requests. A node approves the registration of an app it hosts itself only when `apphost.yaml` sets `register_auto_approve: true`, which is off by default.
 
 Tokens work over any of the supported transports (native or [HTTP](https://github.com/astralp2p/astral-docs/blob/master/topics/http-transport.md)).
 

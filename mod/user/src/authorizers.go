@@ -11,8 +11,6 @@ import (
 	"github.com/astralp2p/astral-go/api/ip"
 	"github.com/astralp2p/astral-go/api/kcp"
 	"github.com/astralp2p/astral-go/api/log"
-	"github.com/astralp2p/astral-go/api/mcp"
-	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/nat"
 	"github.com/astralp2p/astral-go/api/nearby"
 	"github.com/astralp2p/astral-go/api/nodes"
@@ -76,8 +74,6 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*dir.ApplyFiltersAction](mod.isUser),
 		authmod.Func[*dir.SetAliasAction](mod.isUser),
 		authmod.Func[*log.ListenAction](mod.isUser),
-		authmod.Func[*mcp.SeeAgentAction](mod.isUser),
-		authmod.Func[*mcp.ManageAgentAction](mod.isUser),
 		authmod.Func[*nodes.SeeLinksAction](mod.isUser),
 		authmod.Func[*nodes.ManageLinksAction](mod.isUser),
 		authmod.Func[*nodes.ManageEndpointsAction](mod.isUser),
@@ -91,8 +87,6 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*ip.SeeAddressesAction](mod.isUser),
 		authmod.Func[*nearby.SeeNearbyAction](mod.isUser),
 		authmod.Func[*nearby.BroadcastAction](mod.isUser),
-		authmod.Func[*messaging.SeeMailboxAction](mod.isUser),
-		authmod.Func[*messaging.ManageMailboxAction](mod.isUser),
 		authmod.Func[*apphost.RegisterHandlerAction](mod.isUser),
 		authmod.Func[*apphost.ManageHandlerAction](mod.isUser),
 		authmod.Func[*apphost.CancelQueryAction](mod.isUser),

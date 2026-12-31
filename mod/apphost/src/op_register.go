@@ -346,7 +346,7 @@ func (mod *Module) fileRegistration(ctx *astral.Context, req *apphostapi.Registe
 	return id, nil
 }
 
-// MintApp: see apphost.Module.
+// MintApp mints an identity and its hosting contract, with no token.
 func (mod *Module) MintApp(ctx *astral.Context) (*astral.Identity, error) {
 	hosted, err := mod.storeAppContract(ctx, secp256k1api.New(), nil)
 	if err != nil {

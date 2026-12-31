@@ -8,17 +8,14 @@ from pathlib import Path
 
 from lib import nodeconfig
 from lib.manifest import load_all
-from lib.nodeconfig import (AUTH_ACTIONS, E2E_GATE, E2E_USER, NODE_OP_TOOLS,
-                            PEER_ALIAS, PEER_APP_ALIAS, PEER_APP_PATH,
-                            PEER_TOOLS, NodePorts, PortsBusy,
-                            lease_ports, module_configs, ports_for, render,
-                            serves_mcp)
+from lib.nodeconfig import (E2E_GATE, E2E_USER, NodePorts, PortsBusy,
+                            lease_ports, module_configs, ports_for, render)
 
 # why outside config.toml's lease range: a real run on this host may hold
 # any of its spans
 LEASE_BASE = 25800
 LEASE_END = LEASE_BASE + 30     # the end of the spans these tests lease
-PORTS = NodePorts(20800, 20801, 20802, 20803, 20804, 20805)
+PORTS = NodePorts(20800, 20801, 20802, 20803)
 
 
 def rendered(overrides=None) -> dict:
@@ -32,8 +29,8 @@ def rendered(overrides=None) -> dict:
 class TestNodeConfig(unittest.TestCase):
     def test_ports_for(self):
         p = ports_for(20800, 1)
-        self.assertEqual((p.apphost, p.tcp, p.ether, p.kcp, p.mcp, p.authority),
-                         (20810, 20811, 20812, 20813, 20814, 20815))
+        self.assertEqual((p.apphost, p.tcp, p.ether, p.kcp),
+                         (20810, 20811, 20812, 20813))
 
     def test_render(self):
         cfg = rendered()
@@ -47,38 +44,10 @@ class TestNodeConfig(unittest.TestCase):
         self.assertEqual(cfg["kcp"], {"listen_port": 20803})
         self.assertEqual(cfg["objects"],
                          {"external_registration_sweep_interval": "1s"})
-        mcp = cfg["mcp"]
-        self.assertEqual(mcp["bind_mcp"], "tcp:127.0.0.1:20804")
-        queries = {t["name"]: t["query"] for t in mcp["tools"]}
-        # every declared tool puts a node operation to this node, every peer
-        # tool puts its path to the node the alias names, and the app tool to
-        # the app the app alias names
-        self.assertEqual(queries, {
-            **{name: f"astral://localnode:{path}"
-               for path, name in NODE_OP_TOOLS.items()},
-            **{name: f"astral://{PEER_ALIAS}:{path}"
-               for path, name in PEER_TOOLS.items() if path != PEER_APP_PATH},
-            PEER_TOOLS[PEER_APP_PATH]:
-                f"astral://{PEER_APP_ALIAS}:{PEER_APP_PATH}"})
-        authorizer, = cfg["auth"]["external_authorizers"]
-        self.assertEqual(authorizer["endpoint"],
-                         "http://127.0.0.1:20805/authorize")
-        # the authority answers mail and delegated reads, nothing else; a node
-        # hosts a mailbox under the contract it issues the identity, never
-        # under an external authority's word
-        self.assertEqual(authorizer["actions"], [
-            "mod.messaging.send_message_action",
-            "mod.messaging.receive_message_action",
-            "mod.messaging.read_mailbox_action"])
-        self.assertEqual(authorizer["actions"], AUTH_ACTIONS)
 
     def test_an_override_replaces_its_keys_and_keeps_the_rest(self):
-        cfg = rendered({"mcp": {"bind_mcp": ""},
-                        "objects": {"extra": [1, "two"]},
+        cfg = rendered({"objects": {"extra": [1, "two"]},
                         "gateway": {"gateways": [{"id": "x"}]}})
-        self.assertEqual(cfg["mcp"]["bind_mcp"], "")
-        self.assertEqual(len(cfg["mcp"]["tools"]),
-                         len(NODE_OP_TOOLS) + len(PEER_TOOLS))
         self.assertEqual(cfg["objects"], {
             "external_registration_sweep_interval": "1s",
             "extra": [1, "two"]})
@@ -105,18 +74,6 @@ class TestNodeConfig(unittest.TestCase):
             self.assertNotIn(c, text)
         self.assertIn("\\u007fb\\u0085c\\u009fd\\u2028e\\u2029f\\ufffeg"
                       "\\uffffh é", text)
-
-    def test_the_mcp_config_decides_whether_a_node_serves_mcp(self):
-        self.assertTrue(serves_mcp(module_configs(PORTS, "t")))
-        self.assertFalse(serves_mcp(module_configs(
-            PORTS, "t", {"mcp": {"bind_mcp": ""}})))
-
-    def test_no_roster_name_decides_a_nodes_config(self):
-        # why: a node's config comes from its world's overrides, and a name
-        # listed here would quietly configure whichever test started it
-        source = Path(nodeconfig.__file__).read_text()
-        self.assertNotIn("nomcp1", source)
-        self.assertNotIn("WITHOUT_MCP", source)
 
     def test_the_leases_here_lie_outside_the_runs_lease_range(self):
         ports = tomllib.loads((Path(nodeconfig.__file__).parent.parent
@@ -210,8 +167,8 @@ class TestNodeConfig(unittest.TestCase):
 
     def test_lease_ports_skips_a_bound_span(self):
         # why these holders: what a run's nodes bind — 127.0.0.1 for apphost,
-        # mcp and the authority, Go's dual-stack [::] for tcp, ether and kcp
-        # — and a foreign 0.0.0.0. macOS read a 127.0.0.1 one as free.
+        # Go's dual-stack [::] for tcp, ether and kcp — and a foreign
+        # 0.0.0.0. macOS read a 127.0.0.1 one as free.
         holders = [("tcp 127.0.0.1", socket.AF_INET, socket.SOCK_STREAM,
                     "127.0.0.1"),
                    ("tcp 0.0.0.0", socket.AF_INET, socket.SOCK_STREAM,

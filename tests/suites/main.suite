@@ -7,14 +7,12 @@
 # so that it, which also ends a world, forks instead of
 # route-outcomes-dead-peer: its node1 must have filed few contract requests.
 smoke
-mcp-origin
 claim-window
 app-register-unclaimed
 token-less-setup
 manager-setup
 distribution-gate-setup
 signer-app
-messaging-ops
 bootstrap-user-software-key
 claimed-node-keeps-owner
 import-user-software-key
@@ -54,8 +52,6 @@ app-blueprint-sync
 apphost-origin
 app-origin-guards
 sign-contract-guard
-messaging-two-node
-mcp-peer
 services-swarm
 sys-device-facts
 services-app-call

@@ -103,7 +103,6 @@ what the world reaches.
 | 8822 | UDP | `ether` LAN discovery; off with `listen: false` in `<root>/config/ether.yaml` | works only with `--network host` |
 | 8625 | TCP 127.0.0.1 | local apphost API | container-internal; share the socket instead |
 | 8624 | TCP 127.0.0.1 | apphost HTTP API | container-internal until `bind_http` binds `0.0.0.0` |
-| 8626 | TCP 127.0.0.1 | MCP server | container-internal until `bind_mcp` binds `0.0.0.0` |
 
 A query that reaches a `0.0.0.0` `bind_http` from outside the container arrives from a non-loopback address, even from the host itself, so it carries network origin: an operation that refuses a network caller refuses it.
 

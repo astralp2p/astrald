@@ -44,19 +44,6 @@ func nodeQuery(mod *Module, origin any) *astral.InFlightQuery {
 	return q
 }
 
-// An MCP-origin query is refused before it reaches the scopes, and refused
-// hard: PriorityRouter stops on ErrRejected, so the caller reads a refusal
-// rather than a missing route.
-func TestRouteQueryRejectsMCPOrigin(t *testing.T) {
-	mod := testModule(t)
-
-	_, err := mod.RouteQuery(astral.NewContext(nil), nodeQuery(mod, astral.OriginMCP), nil)
-
-	if !errors.Is(err, &astral.ErrRejected{}) {
-		t.Fatalf("MCP-origin query resolved as %v, want ErrRejected", err)
-	}
-}
-
 // A query off a link reaches the scopes. This router is the sole mount point
 // for every module's op router, so refusing the network origin here would stop
 // all inter-node op traffic, not just the shell. Admission to shell.shell is
@@ -79,16 +66,16 @@ func TestRouteQueryAdmitsALinkQueryToTheScopes(t *testing.T) {
 	}
 }
 
-// Every origin but MCP reaches the scopes. The empty scope router answers
+// Every origin reaches the scopes. The empty scope router answers
 // RouteNotFound, which is the op being absent rather than the caller refused.
-func TestRouteQueryAdmitsNonMCPOrigins(t *testing.T) {
-	for _, origin := range []any{nil, "", astral.OriginLocal, astral.OriginNetwork} {
+func TestRouteQueryAdmitsEveryOrigin(t *testing.T) {
+	for _, origin := range []any{nil, "", astral.OriginLocal, astral.OriginNetwork, "new"} {
 		mod := testModule(t)
 
 		_, err := mod.RouteQuery(astral.NewContext(nil), nodeQuery(mod, origin), nil)
 
 		if errors.Is(err, &astral.ErrRejected{}) {
-			t.Errorf("origin %q was refused; a local caller reaches the ops", origin)
+			t.Errorf("origin %q was refused; the ops judge origins themselves", origin)
 		}
 	}
 }
@@ -97,7 +84,7 @@ func TestRouteQueryAdmitsNonMCPOrigins(t *testing.T) {
 func TestRouteQueryIgnoresOtherTargets(t *testing.T) {
 	mod := testModule(t)
 	q := astral.Launch(astral.NewQuery(astral.GenerateIdentity(), astral.GenerateIdentity(), "nodes.new_link"))
-	q.Extra.Set("origin", astral.OriginMCP)
+	q.Extra.Set("origin", astral.OriginNetwork)
 
 	_, err := mod.RouteQuery(astral.NewContext(nil), q, nil)
 

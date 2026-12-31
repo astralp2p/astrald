@@ -280,7 +280,7 @@ func TestJoinRejects(t *testing.T) {
 		answer astral.Error
 	}{
 		{"network origin", astral.OriginNetwork, func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm", astral.NewErrOriginNotAllowed(astral.OriginNetwork)},
-		{"mcp origin", astral.OriginMCP, func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm", astral.NewErrOriginNotAllowed(astral.OriginMCP)},
+		{"unknown origin", "new", func(f *joinFixture) *astral.Identity { return f.node.id }, "swarm", astral.NewErrOriginNotAllowed("new")},
 		{"caller other than the node", "", func(*joinFixture) *astral.Identity { return astral.GenerateIdentity() }, "swarm", auth.ErrNotPermitted},
 		{"unknown node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "nobody", dirapi.ErrUnknownIdentity},
 		{"anonymous node", "", func(f *joinFixture) *astral.Identity { return f.node.id }, "anyone", astral.ErrZeroIdentity},
@@ -406,7 +406,7 @@ func TestAdmitJoinRefusesInvitationFromAnotherCaller(t *testing.T) {
 // that identity, invites nothing; it is refused as any caller other than the
 // node or the manager.
 func TestAdmitJoinRefusesInvitationFromALocalSession(t *testing.T) {
-	for _, origin := range []string{astral.OriginLocal, "", astral.OriginMCP} {
+	for _, origin := range []string{astral.OriginLocal, "", "new"} {
 		t.Run("origin "+origin, func(t *testing.T) {
 			f := newJoinFixture(t, errDeclined)
 			f.routes.linked = f.swarmID

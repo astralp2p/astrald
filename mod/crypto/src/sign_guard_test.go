@@ -103,7 +103,7 @@ func (a *localManagerSudo) Authorize(ctx *astral.Context, object astral.Object) 
 }
 
 // TestManagerSignsAsTheNodeOnLocalQueries: sign_hash and sign_text let the manager sign under the node key on a
-// local query and refuse it on an mcp one.
+// local query and refuse it on one of an unknown origin.
 func TestManagerSignsAsTheNodeOnLocalQueries(t *testing.T) {
 	node, manager := astral.GenerateIdentity(), astral.GenerateIdentity()
 	nodeKey := secp256k1.FromIdentity(node)
@@ -128,7 +128,7 @@ func TestManagerSignsAsTheNodeOnLocalQueries(t *testing.T) {
 		}{
 			{"", true},
 			{astral.OriginLocal, true},
-			{astral.OriginMCP, false},
+			{"new", false},
 		} {
 			t.Run(op.name+" origin "+tc.origin, func(t *testing.T) {
 				routed, err := routing.NewOp(op.fn)

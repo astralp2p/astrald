@@ -127,16 +127,13 @@ external_registration_sweep_interval = "1s"
   `lib/nodeconfig.py` names; a VM world builds apphost's and user's alone
   (`harness_configs`: the listener, the token and the E2E gate, the same as a
   local node's), and a Docker world those
-  two, mcp's (the server and the declared tools) and auth's (the authority at
-  `authority_url`), so there every other module gets the table alone. The config follows the world,
+  two and ether's, so there every other module gets the table alone. The config follows the world,
   not the test: the planner merges the overrides of every test in a world,
   a test that sets a key otherwise than its world forks into one of its
   own, and a clash with its own lineage is a plan error. `--plan` lists a
   world's overrides under its steps.
   - Keys the harness owns, like `apphost.tokens`, `apphost.bind_http` and
-    the listeners' ports, are refused. `mcp.bind_mcp` may only be `""`,
-    which turns MCP off: `messaging-ops` runs on
-    `[config.nomcp1.mcp] bind_mcp = ""`. A test with `ops` may set
+    the listeners' ports, are refused. A test with `ops` may set
     `tcp.listen_port` and `kcp.listen_port` (1 to 65535): it runs only in a
     VM world, where no lease holds them, and the node's `tcp_port` and
     `lan_endpoint` follow the override. `nearby-adopt-ports` moves `node1`
@@ -244,10 +241,9 @@ A world is one of four kinds:
 A Docker world is the lab's shape without netsim. Each node runs in its own
 container from `docker/Dockerfile`, the containers share a network, and
 node1's container holds the lab's operator (`tester`, Qwen Code), so
-`--driver agent` drives it as it drives VM node1. A node's apphost, and
-its MCP server unless the node's `mcp.bind_mcp` is `""`, are published on
-the host's `127.0.0.1` at its leased ports, which is what drivers and
-oracles dial (`endpoint`, `mcp_url`). No host file or environment variable enters a
+`--driver agent` drives it as it drives VM node1. A node's apphost is
+published on the host's `127.0.0.1` at its leased port, which is what drivers
+and oracles dial (`endpoint`). No host file or environment variable enters a
 container. The run copies in an astrald and astral-query built for Linux
 (`.cache/linux-<arch>/`). The operator's astral-agent skill comes with the
 image: the Astral docs at the commit this checkout pins in `.ai/system`,

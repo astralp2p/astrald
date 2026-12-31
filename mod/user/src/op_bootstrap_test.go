@@ -506,7 +506,7 @@ func TestBootstrapRejects(t *testing.T) {
 		answer astral.Error
 	}{
 		{"network origin", astral.OriginNetwork, func(f *bootstrapFixture) *astral.Identity { return f.nodeID }, astral.NewErrOriginNotAllowed(astral.OriginNetwork)},
-		{"mcp origin", astral.OriginMCP, func(f *bootstrapFixture) *astral.Identity { return f.nodeID }, astral.NewErrOriginNotAllowed(astral.OriginMCP)},
+		{"unknown origin", "new", func(f *bootstrapFixture) *astral.Identity { return f.nodeID }, astral.NewErrOriginNotAllowed("new")},
 		{"caller other than the node", "", func(*bootstrapFixture) *astral.Identity { return astral.GenerateIdentity() }, auth.ErrNotPermitted},
 	}
 

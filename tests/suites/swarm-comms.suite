@@ -50,7 +50,6 @@ app-two-providers
 services-swarm-outcome-rules
 services-advertise-identity
 relay-contract-forwarding
-messaging-two-node
 
 # F2 everyone reaches everyone
 swarm-everyone-reaches-everyone

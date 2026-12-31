@@ -244,33 +244,31 @@ class TestConfigKey(ManifestCase):
     def test_config_tables_parse_by_node_and_module(self):
         self.add("tuned", """
             nodes = ["node1"]
-            [config.node1.mcp]
-            bind_mcp = ""
+            [config.node1.tor]
+            listen = true
             [config.node1.objects]
             external_registration_sweep_interval = "2s"
             tags = ["a", "b"]
         """)
         self.assertEqual(self.all["tuned"].config, {"node1": {
-            "mcp": {"bind_mcp": ""},
+            "tor": {"listen": True},
             "objects": {"external_registration_sweep_interval": "2s",
                         "tags": ["a", "b"]}}})
 
     def test_bad_config_is_rejected(self):
         for body, says in (
                 ('config = "x"', "must be \\[config"),
-                ("[config.node2.mcp]\nbind_mcp = \"\"", "which the roster"),
-                ("[config.node1]\nbind_mcp = \"\"", "must be \\[config"),
-                ("[config.node1.Mcp]\nbind_mcp = \"\"", "must be \\[config"),
-                ("[config.node1.mcp]", "must be \\[config"),
-                ("[config.node1.mcp]\nat = 2026-10-29", "no module config"),
+                ("[config.node2.tor]\nlisten = true", "which the roster"),
+                ("[config.node1]\nlisten = true", "must be \\[config"),
+                ("[config.node1.Tor]\nlisten = true", "must be \\[config"),
+                ("[config.node1.tor]", "must be \\[config"),
+                ("[config.node1.tor]\nat = 2026-10-29", "no module config"),
                 ("[config.node1.objects]\nx = nan", "JSON cannot hold"),
                 ("[config.node1.objects]\nx = [inf]", "JSON cannot hold"),
                 ("[config.node1.apphost]\ntokens = {}", "harness's to set"),
                 ("[config.node1.apphost]\nbind_http = \"tcp:127.0.0.1:8624\"",
                  "harness's to set"),
-                ("[config.node1.tcp]\nlisten_port = 1", "harness's to set"),
-                ("[config.node1.mcp]\nbind_mcp = \"tcp:x\"",
-                 "harness's to set")):
+                ("[config.node1.tcp]\nlisten_port = 1", "harness's to set")):
             with self.subTest(body=body):
                 with self.assertRaisesRegex(ValueError, says):
                     self.add("tuned", 'nodes = ["node1"]\n'

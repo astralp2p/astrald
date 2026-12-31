@@ -154,7 +154,7 @@ class TestFactVisibility(unittest.TestCase):
     def test_every_node_carries_every_field(self):
         node = self.seen("build", "script")["nodes"]["node1"]
         self.assertEqual(tuple(node), NODE_FIELDS)
-        self.assertIsNone(node["mcp_url"])
+        self.assertIsNone(node["lan_endpoint"])
 
     def test_the_oracle_reads_the_nodes_after_the_restart(self):
         # why: the view is written again before the oracle so it judges the

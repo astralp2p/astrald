@@ -123,13 +123,6 @@ class LocalWorld(World):
             # and a driver that composes 127.0.0.1 from tcp_port is not
             # env-blind however hard the design says it is.
             lan_endpoint=f"tcp:127.0.0.1:{n.ports.tcp}",
-            # the port reserved for the node's MCP server, which listens
-            # there only when serves_mcp is true
-            mcp_url=f"http://127.0.0.1:{n.ports.mcp}",
-            serves_mcp=n.serves_mcp,
-            # the external authority the node asks about mail; a driver
-            # that admits one serves it
-            authority_url=n.ports.authority_url,
             # how many times the world restarted the node, so an oracle can
             # tell a restart happened
             restarts=n.restarts,

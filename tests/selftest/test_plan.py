@@ -46,9 +46,9 @@ def fake(after=None, destroys=False, ops=(), local_only=None,
                            restart=list(restart), host_listener=host_listener)
 
 
-def mcp(bind: str) -> dict:
-    """An override that binds node1's MCP server to bind."""
-    return {"node1": {"mcp": {"bind_mcp": bind}}}
+def sweep(interval: str) -> dict:
+    """An override that sets node1's objects sweep to interval."""
+    return {"node1": {"objects": {"sweep": interval}}}
 
 
 class Invariants:
@@ -213,11 +213,11 @@ class TestShippedPlans(Invariants, unittest.TestCase):
             plan(tests, ["op"])
 
     def test_a_prereq_stranded_by_a_fork_is_dropped(self):
-        # why: mcp-origin fixes w0 local, tor-link forks a VM world, and the
+        # why: app-call-local fixes w0 local, tor-link forks a VM world, and the
         # bootstrap and adopt-node that led to it would feed nothing in w0
-        worlds = plan(self.tests, ["mcp-origin", "tor-link"])
+        worlds = plan(self.tests, ["app-call-local", "tor-link"])
         self.assertEqual([[s.test for s in w.steps] for w in worlds],
-                         [["mcp-origin"],
+                         [["app-call-local"],
                           ["bootstrap-user-software-key", "adopt-node",
                            "tor-link"]])
 
@@ -395,16 +395,16 @@ class TestShippedPlans(Invariants, unittest.TestCase):
              ("vm", "swarm-forms-and-finds")])
 
     def test_a_local_test_never_enters_a_vm_world(self):
-        # why mcp-peer, app-query and services-app-call: each serves an app
-        # on the host, which a node in a VM cannot dial
-        for local in ("mcp-peer", "app-query", "services-app-call"):
+        # why app-query and services-app-call: each serves an app on the
+        # host, which a node in a VM cannot dial
+        for local in ("app-query", "services-app-call"):
             with self.subTest(test=local):
                 worlds = plan(self.tests, [local, "tor-link"])
                 self.assertEqual([w.kind for w in worlds], ["local", "vm"])
         with self.assertRaisesRegex(PlanError, "no host_ip to dial it at"):
-            plan(self.tests, ["mcp-peer"], vm=True)
+            plan(self.tests, ["app-query"], vm=True)
         with self.assertRaisesRegex(PlanError, "no host_ip to dial it at"):
-            plan(self.tests, ["mcp-peer"], driver="agent")
+            plan(self.tests, ["app-query"], driver="agent")
         # why a synthetic test: no shipped test is local_only once every
         # host dependency goes through host_ip or nodefs
         with self.assertRaisesRegex(PlanError, "local only"):
@@ -521,16 +521,16 @@ class TestResumedPlans(unittest.TestCase):
 
 class TestConfigPlans(unittest.TestCase):
     def test_a_world_carries_the_union_of_its_tests_overrides(self):
-        tests = {"root": fake(), "a": fake(after="root", config=mcp("")),
+        tests = {"root": fake(), "a": fake(after="root", config=sweep("1s")),
                  "b": fake(after="root", config={
-                     "node1": {"objects": {"sweep": "2s"}}})}
+                     "node1": {"dir": {"ttl": "2s"}}})}
         w, = plan(tests, ["root", "a", "b"])
-        self.assertEqual(w.config, {"node1": {"mcp": {"bind_mcp": ""},
-                                              "objects": {"sweep": "2s"}}})
-        self.assertIn('config node1.mcp.bind_mcp = ""', render([w]))
+        self.assertEqual(w.config, {"node1": {"objects": {"sweep": "1s"},
+                                              "dir": {"ttl": "2s"}}})
+        self.assertIn('config node1.objects.sweep = "1s"', render([w]))
 
     def test_the_same_value_shares_a_world(self):
-        tests = {"a": fake(config=mcp("")), "b": fake(config=mcp(""))}
+        tests = {"a": fake(config=sweep("1s")), "b": fake(config=sweep("1s"))}
         w, = plan(tests, ["a", "b"])
         self.assertEqual([s.test for s in w.steps], ["a", "b"])
 
@@ -544,53 +544,53 @@ class TestConfigPlans(unittest.TestCase):
                 self.assertEqual(len(plan(tests, ["a", "b"])), 2)
 
     def test_a_dotted_roster_name_names_the_clash(self):
-        on = {"n.1": {"mcp": {"bind_mcp": "x"}}}
-        tests = {"root": fake(nodes=("n.1",), config={"n.1": {"mcp": {
-                     "bind_mcp": ""}}}),
+        on = {"n.1": {"objects": {"sweep": "2s"}}}
+        tests = {"root": fake(nodes=("n.1",), config={"n.1": {"objects": {
+                     "sweep": "1s"}}}),
                  "kid": fake(after="root", nodes=("n.1",), config=on)}
-        with self.assertRaisesRegex(PlanError, "n.1.mcp.bind_mcp otherwise "
+        with self.assertRaisesRegex(PlanError, "n.1.objects.sweep otherwise "
                                     "than root"):
             plan(tests, ["kid"])
 
     def test_conflicting_overrides_plan_into_different_worlds(self):
-        tests = {"root": fake(), "a": fake(after="root", config=mcp("")),
-                 "b": fake(after="root", config=mcp("tcp:127.0.0.1:1"))}
+        tests = {"root": fake(), "a": fake(after="root", config=sweep("1s")),
+                 "b": fake(after="root", config=sweep("2s"))}
         worlds = plan(tests, ["a", "b"])
         self.assertEqual([[(s.test, s.kind) for s in w.steps] for w in worlds],
                          [[("root", "prereq"), ("a", "test")],
                           [("root", "prereq"), ("b", "test")]])
         self.assertEqual([w.config for w in worlds],
-                         [mcp(""), mcp("tcp:127.0.0.1:1")])
+                         [sweep("1s"), sweep("2s")])
 
     def test_a_clash_with_the_lineage_is_a_plan_error(self):
-        tests = {"root": fake(config=mcp("")),
-                 "kid": fake(after="root", config=mcp("tcp:127.0.0.1:1"))}
-        with self.assertRaisesRegex(PlanError, "kid sets node1.mcp.bind_mcp "
+        tests = {"root": fake(config=sweep("1s")),
+                 "kid": fake(after="root", config=sweep("2s"))}
+        with self.assertRaisesRegex(PlanError, "kid sets node1.objects.sweep "
                                     "otherwise than root"):
             plan(tests, ["kid"])
         with self.assertRaisesRegex(PlanError, "otherwise than root"):
             plan(tests, ["kid"], isolate=True)
 
     def test_a_trimmed_prereq_takes_its_overrides_with_it(self):
-        # mcp-origin fixes w0 local, so tor-link forks a VM world and the
+        # obs fixes w0 local, so tor-link forks a VM world and the
         # prereqs w0 built for it are trimmed, overrides and all
         tests = {"obs": fake(local_only="host"),
-                 "boot": fake(config=mcp("")),
+                 "boot": fake(config=sweep("1s")),
                  "dvm": fake(after="boot", ops=["enable-tor node1"])}
         worlds = plan(tests, ["obs", "dvm"])
         self.assertEqual([(w.kind, [s.test for s in w.steps], w.config)
                           for w in worlds],
                          [("local", ["obs"], {}),
-                          ("vm", ["boot", "dvm"], mcp(""))])
+                          ("vm", ["boot", "dvm"], sweep("1s"))])
 
     def test_a_vm_world_carries_and_shows_its_overrides(self):
-        tests = {"boot": fake(config=mcp("")),
+        tests = {"boot": fake(config=sweep("1s")),
                  "dvm": fake(after="boot", ops=["enable-tor node1"])}
         w, = plan(tests, ["dvm"])
-        self.assertEqual((w.kind, w.config), ("vm", mcp("")))
+        self.assertEqual((w.kind, w.config), ("vm", sweep("1s")))
         self.assertEqual(render([w]),
                          "w0 vm: boot* → dvm\n"
-                         '       config node1.mcp.bind_mcp = ""\n')
+                         '       config node1.objects.sweep = "1s"\n')
 
     GW = "configure-gateway node2 --gateway r --peer node1"
 
@@ -656,7 +656,7 @@ class TestConfigPlans(unittest.TestCase):
                           ("vm", ["gateway-relay"])])
 
     def test_attach_refuses_an_override(self):
-        tests = {"a": fake(config=mcp(""))}
+        tests = {"a": fake(config=sweep("1s"))}
         with self.assertRaisesRegex(PlanError, "harness-rendered config"):
             plan(tests, ["a"], target="attach")
 
@@ -694,7 +694,7 @@ class TestRunPlan(unittest.TestCase):
     def test_save_refuses_a_run_that_ends_in_a_local_world(self):
         # why: only a VM world is a netsim stage that can be saved
         with mock.patch("builtins.print"):
-            self.assertEqual(runner.main(self.args(selection=["mcp-origin"],
+            self.assertEqual(runner.main(self.args(selection=["app-call-local"],
                                                    save="gw")), 2)
 
     def test_a_name_netsim_would_not_take_is_refused_up_front(self):
