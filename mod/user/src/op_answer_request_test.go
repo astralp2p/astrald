@@ -232,14 +232,10 @@ func TestDeclineAsksTheKindAction(t *testing.T) {
 	}
 }
 
-// TestRefusedDeclineLeavesTheAutoAnswer: a decline by a caller the node does
-// not let call the op over a contract request of a Privileged filer writes no
-// Decline of this node, so the AnswerContract reactor of a Privileged node
-// that holds the clause still writes its batch.
-//
-// why: this node's Decline ends its auto-answer rules, so a decline open to
-// any local caller would let it veto them.
-func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
+// TestRefusedDeclineWritesNothing: a decline by a caller the node does not let
+// call the op over a contract request writes no Decline of this node, and the
+// node may still approve the request.
+func TestRefusedDeclineWritesNothing(t *testing.T) {
 	f := newWalkFixture(t, managesSwarm)
 	req := f.file(t, managesSwarm, readObjectType)
 	before := SwarmIDsForTest(f.mod.swarmState)
@@ -248,7 +244,7 @@ func TestRefusedDeclineLeavesTheAutoAnswer(t *testing.T) {
 
 	requireRefusal(t, objs, authapi.ErrNotPermitted.Error())
 	f.requireUnchanged(t, before)
-	requireBatch(t, react(t, f.mod), req, f.key)
+	requireBatch(t, f.approveAsNode(t, req), req, f.key)
 }
 
 // TestApproveRefusesFutureRequestOfEveryKind: an approval of a request of any

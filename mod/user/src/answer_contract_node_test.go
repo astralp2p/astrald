@@ -22,14 +22,14 @@ import (
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
 
-// TestPrivilegedNodeAnswersPrivilegedHostContractRequest: Privileged host b
-// files a ContractRequest for an app it hosts. The reactor of Privileged node
-// a approves it once the request reaches a: it writes its Approval, its
+// TestAContractRequestWaitsForAPerson: Privileged host b files a ContractRequest
+// for an app it hosts. Privileged node a, which may approve it, writes nothing
+// once the request reaches it. When the user asks it to, a writes its Approval, its
 // proposal of the link a → b, each clause delegable one hop and naming the
 // request, and its signature on that link as the issuer. b receives the three
 // through sync, signs the link as its subject, and both nodes hold the
 // contract.
-func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
+func TestAContractRequestWaitsForAPerson(t *testing.T) {
 	a, b := runJoinedPair(t, "manage_swarm")
 	storeA, storeB := swarmStoreOf(t, a), swarmStoreOf(t, b)
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
@@ -38,6 +38,14 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 	app := provisionApp(t, b)
 	r := user.NewContractRequest(b.Identity(), app, []*auth.Clause{{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}})
 	requestID := addEntry(t, ctx, storeB, &user.SignedContractRequest{ContractRequest: r, FiledBySig: signAsNode(t, ctx, b, r)})
+
+	nodetest.WaitFor(t, "a holds the request of b", func() bool { return storeA.Has(requestID) })
+	// why the wait: the request pokes the reactors of a, and an answer would follow within the pass.
+	time.Sleep(usersrc.AbsenceWindowForTest)
+	if proposalIn(storeA, a.Identity(), requestID) != nil || approvalIn(storeA, a.Identity(), requestID) {
+		t.Fatal("a answered the request of a Privileged host on its own; want it left to a person")
+	}
+	answerAsUser(t, a, requestID)
 
 	var p *user.SignedContractProposal
 	nodetest.WaitFor(t, "b holds the proposal of a", func() bool {
@@ -67,11 +75,9 @@ func TestPrivilegedNodeAnswersPrivilegedHostContractRequest(t *testing.T) {
 // TestPrivilegedNodeAnswersChainableActionsOnly: Privileged node a, wired as
 // astrald wires it, may approve a ContractRequest of Privileged host b for an
 // action a holds through a chain-root role, and for no other clause of the
-// table. The reactor of a answers the allowed requests alone, and b builds
-// their contracts.
+// table. The user approves the allowed requests on a, and b builds their
+// contracts.
 //
-// why the allowed requests last: a pass reads the whole set, so the pass that
-// answers them has read every refused request.
 // why the unscoped discovery is refused: a discovery clause needs a scope
 // (auth.ValidateClause). why the scoped one too: the manager role that backs
 // discovery is no chain root.
@@ -122,6 +128,7 @@ func TestPrivilegedNodeAnswersChainableActionsOnly(t *testing.T) {
 
 	for i, c := range cases {
 		if c.answers {
+			answerAsUser(t, a, ids[i])
 			awaitLinkContract(t, storeA, storeB, a.Identity(), ids[i])
 		}
 	}
@@ -171,13 +178,12 @@ func clauseOf(action string, constraints ...astral.Object) *auth.Clause {
 }
 
 // TestMemberCannotReadUserKeyByFilingARequest: Member b files a request for
-// object reads for an app it hosts. The reactor of Privileged node a, which
-// reads objects, writes nothing for it, and b is still refused objects.read
+// object reads for an app it hosts. Privileged node a, which reads objects,
+// writes nothing for it, and b is still refused objects.read
 // of the user's key object on a.
 //
 // why: the link would name b with delegation 1, and a Privileged link for
-// object reads reads every object of a, the user's key included
-// (answerContract).
+// object reads reads every object of a, the user's key included.
 func TestMemberCannotReadUserKeyByFilingARequest(t *testing.T) {
 	a, b := runJoinedPair(t)
 	storeA := swarmStoreOf(t, a)

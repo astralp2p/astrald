@@ -14,8 +14,7 @@ Who answers (astrald `mod/user/src/answer_contract.go`):
   answers this way too, such as node1 in a one-node world.
 - With `as_="node"`, a Privileged node that did not file the request, such as
   node1 for an app on a Member host: node1 links the host and the host links
-  its app. The reactor of a Privileged node answers there without the User,
-  but for a Privileged filer only.
+  its app. No node answers a contract request without this call.
 
 An answer `as=node` on a Member or Trusted node, or on the host that filed the
 request, is refused `no power`. A clause for a role, or for an action that is

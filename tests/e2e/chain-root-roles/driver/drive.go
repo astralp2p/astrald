@@ -47,8 +47,8 @@ type facts struct {
 // signs its own side of its link when the set holds the proposal (the subject
 // signer), so no node key signs here.
 //
-// why no answer: the request of a Member host waits for a manager, and the
-// roots are no manager, so only the planted batches link the two nodes.
+// why no answer: no node answers a contract request on its own, so only the
+// planted batches link the two nodes.
 // why node2 for the plant: it links to node1 and jp-leaf, so what it admits
 // reaches both. The runner restarts it afterwards, and Load re-checks the
 // files at once.
