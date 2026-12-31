@@ -25,22 +25,13 @@ type opSetAuthorizerArgs struct {
 }
 
 // OpSetAuthorizer assigns one external authorizer to an action type and,
-// optionally, one actor, in place of every one they have. It answers Ack once the assignment is
-// persisted and applies to the next authorization.
+// optionally, one actor, in place of every one they have. It answers Ack once
+// the assignment is persisted and applies to the next authorization.
 func (mod *Module) OpSetAuthorizer(ctx *astral.Context, q *routing.IncomingQuery, args opSetAuthorizerArgs) error {
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// note: the action names the actor, so the name resolves first and its error answers only an authorized caller.
-	var actor *astral.Identity
-	var err error
-	if args.Actor != "" {
-		actor, err = mod.Dir.ResolveIdentity(args.Actor)
-	}
-
-	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(q.Caller()), Action: astral.String8(args.Action), TargetID: actor}) {
-		return ch.Send(authapi.ErrNotPermitted)
-	}
+	actor, err := mod.authorizeManage(ctx, q, args.Action, args.Actor)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}
@@ -60,4 +51,20 @@ func (mod *Module) OpSetAuthorizer(ctx *astral.Context, q *routing.IncomingQuery
 	mod.log.Logv(1, "authorizer for %v %v set to %v", args.Action, a.Actor, args.Endpoint)
 
 	return ch.Send(&astral.Ack{})
+}
+
+// authorizeManage returns the actor that name resolves to, nil for an empty
+// name, once the caller may manage the authorizers of action for that actor.
+func (mod *Module) authorizeManage(ctx *astral.Context, q *routing.IncomingQuery, action, name string) (*astral.Identity, error) {
+	var actor *astral.Identity
+	var err error
+	if name != "" {
+		actor, err = mod.Dir.ResolveIdentity(name)
+	}
+
+	// note: the question names the actor, so the name resolves first and its error answers only an authorized caller.
+	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(q.Caller()), Action: astral.String8(action), TargetID: actor}) {
+		return nil, authapi.ErrNotPermitted
+	}
+	return actor, err
 }

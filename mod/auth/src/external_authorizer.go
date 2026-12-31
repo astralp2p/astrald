@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,9 +15,8 @@ import (
 // node. How it asks is the auth.AuthorizeAsk it holds; what it does with the
 // answer is the same either way.
 //
-// note: nothing is remembered between questions. Every authorization of a
-// configured action type puts one question to the authority, and a contract
-// chain puts more: one per issuer and set of constraints, up to maxIssuerQuestions.
+// note: no answer is remembered between walks. One walk can put a question about
+// the caller and one per issuer and set of constraints, bounded by maxIssuerQuestions.
 type ExternalAuthorizer struct {
 	log    *log.Logger
 	config ExternalConfig
@@ -176,13 +176,9 @@ func (mod *Module) RemoveExternalAuthorizer(action string, actor *astral.Identit
 
 // withoutAuthorizer returns a new list without the authorizer at endpoint.
 func withoutAuthorizer(list []*ExternalAuthorizer, endpoint string) []*ExternalAuthorizer {
-	var next []*ExternalAuthorizer
-	for _, h := range list {
-		if h.config.Endpoint != endpoint {
-			next = append(next, h)
-		}
-	}
-	return next
+	return slices.DeleteFunc(slices.Clone(list), func(h *ExternalAuthorizer) bool {
+		return h.config.Endpoint == endpoint
+	})
 }
 
 // externalAuthorizers returns the authorities to ask about actor: its own, or
@@ -240,12 +236,11 @@ func (h *ExternalAuthorizer) Authorize(ctx *astral.Context, question astral.Obje
 	defer cancel()
 
 	allow, err := h.ask.Ask(bounded, question)
-	// why: a question ended because another authority allowed it is not a fault of this one.
-	if err != nil && ctx.Err() != nil {
-		return false
-	}
 	if err != nil {
-		h.log.Errorv(1, "external authorizer %v via %v: %v", h.action, h.ask, err)
+		// why: a question ended because another authority allowed it is not a fault of this one.
+		if ctx.Err() == nil {
+			h.log.Errorv(1, "external authorizer %v via %v: %v", h.action, h.ask, err)
+		}
 		return false
 	}
 

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"maps"
 	"net/url"
 	"sync/atomic"
 	"testing"
@@ -119,14 +120,8 @@ func TestAddSetAndRemoveSeveralAuthorizers(t *testing.T) {
 	want := func(step string, actor *astral.Identity, want map[string]string) {
 		t.Helper()
 		for name, mod := range map[string]*Module{"now": r.mod, "after a restart": boundModule(t, r.node, nil)} {
-			got := endpoints(t, mod, actor)
-			if len(got) != len(want) {
+			if got := endpoints(t, mod, actor); !maps.Equal(got, want) {
 				t.Fatalf("%s, %s: %v; want %v", step, name, got, want)
-			}
-			for endpoint, token := range want {
-				if g, ok := got[endpoint]; !ok || g != token {
-					t.Fatalf("%s, %s: %v; want %v", step, name, got, want)
-				}
 			}
 		}
 	}
@@ -184,10 +179,7 @@ func TestConfigurationReplacesEveryAuthorizerOfItsKey(t *testing.T) {
 	second := boundModule(t, node, []*authapi.AuthorizerAssignment{
 		{Action: "test.action", Endpoint: "astral://yaml1:x"}, {Action: "test.action", Endpoint: "astral://yaml2:x"},
 	})
-	got := endpoints(t, second, nil)
-	_, one := got["astral://yaml1:x"]
-	_, two := got["astral://yaml2:x"]
-	if len(got) != 2 || !one || !two {
+	if got := endpoints(t, second, nil); !maps.Equal(got, map[string]string{"astral://yaml1:x": "", "astral://yaml2:x": ""}) {
 		t.Fatalf("applied %v; want the two of auth.yaml", got)
 	}
 }

@@ -31,31 +31,13 @@ func (mod *Module) save(ctx *astral.Context, list []*authapi.AuthorizerAssignmen
 	return nil
 }
 
-// sameKey reports whether a and b name the same action and actor.
-func sameKey(a, b *authapi.AuthorizerAssignment) bool {
-	return externalKey(string(a.Action), a.Actor) == externalKey(string(b.Action), b.Actor)
-}
-
-// withoutEndpoint returns list without the entry of a's key and endpoint.
-func withoutEndpoint(list []*authapi.AuthorizerAssignment, a *authapi.AuthorizerAssignment) []*authapi.AuthorizerAssignment {
-	var next []*authapi.AuthorizerAssignment
-	for _, e := range list {
-		if !sameKey(e, a) || e.Endpoint != a.Endpoint {
-			next = append(next, e)
-		}
-	}
-	return next
-}
-
-// withoutKey returns list without every entry of a's key.
-func withoutKey(list []*authapi.AuthorizerAssignment, a *authapi.AuthorizerAssignment) []*authapi.AuthorizerAssignment {
-	var next []*authapi.AuthorizerAssignment
-	for _, e := range list {
-		if !sameKey(e, a) {
-			next = append(next, e)
-		}
-	}
-	return next
+// withoutAssignments returns a new list without the assignment of key
+// (externalKey) that names endpoint, or without every one of key when endpoint
+// is empty.
+func withoutAssignments(list []*authapi.AuthorizerAssignment, key, endpoint string) []*authapi.AuthorizerAssignment {
+	return slices.DeleteFunc(slices.Clone(list), func(a *authapi.AuthorizerAssignment) bool {
+		return externalKey(string(a.Action), a.Actor) == key && (endpoint == "" || string(a.Endpoint) == endpoint)
+	})
 }
 
 // SetAuthorizer persists the assignment in place of every one with the same
@@ -63,22 +45,23 @@ func withoutKey(list []*authapi.AuthorizerAssignment, a *authapi.AuthorizerAssig
 // failure to build the authorizer or to persist, leaves both the tree and the
 // registry unchanged.
 func (mod *Module) SetAuthorizer(ctx *astral.Context, a *authapi.AuthorizerAssignment) error {
-	return mod.assign(ctx, a, withoutKey, mod.SetExternalAuthorizer)
+	return mod.assign(ctx, a, "", mod.SetExternalAuthorizer)
 }
 
 // AddAuthorizer persists the assignment beside those with the same action and
 // actor, replacing the one that names the same endpoint too, then applies it. It
 // fails as SetAuthorizer does.
 func (mod *Module) AddAuthorizer(ctx *astral.Context, a *authapi.AuthorizerAssignment) error {
-	return mod.assign(ctx, a, withoutEndpoint, mod.AddExternalAuthorizer)
+	return mod.assign(ctx, a, string(a.Endpoint), mod.AddExternalAuthorizer)
 }
 
-// assign persists a in place of the assignments that without leaves out, and
-// hands its authorizer to apply.
+// assign persists a in place of the assignment of its action and actor that names
+// replaced, or of every one of theirs when replaced is empty, and hands its
+// authorizer to apply.
 func (mod *Module) assign(
 	ctx *astral.Context,
 	a *authapi.AuthorizerAssignment,
-	without func([]*authapi.AuthorizerAssignment, *authapi.AuthorizerAssignment) []*authapi.AuthorizerAssignment,
+	replaced string,
 	apply func(string, *astral.Identity, ExternalConfig, authapi.AuthorizeAsk),
 ) error {
 	if err := a.Validate(); err != nil {
@@ -100,7 +83,8 @@ func (mod *Module) assign(
 	mod.authorizersMu.Lock()
 	defer mod.authorizersMu.Unlock()
 
-	if err = mod.save(ctx, append(without(mod.saved, a), a)); err != nil {
+	kept := withoutAssignments(mod.saved, externalKey(string(a.Action), a.Actor), replaced)
+	if err = mod.save(ctx, append(kept, a)); err != nil {
 		return err
 	}
 
@@ -116,12 +100,7 @@ func (mod *Module) RemoveAuthorizer(ctx *astral.Context, action string, actor *a
 	mod.authorizersMu.Lock()
 	defer mod.authorizersMu.Unlock()
 
-	key := &authapi.AuthorizerAssignment{Action: astral.String8(action), Actor: actor, Endpoint: astral.String8(endpoint)}
-	without := withoutKey
-	if endpoint != "" {
-		without = withoutEndpoint
-	}
-	if err := mod.save(ctx, without(mod.saved, key)); err != nil {
+	if err := mod.save(ctx, withoutAssignments(mod.saved, externalKey(action, actor), endpoint)); err != nil {
 		return err
 	}
 
@@ -176,7 +155,7 @@ func (mod *Module) restoreAuthorizers(ctx *astral.Context, configured []*authapi
 			mod.log.Error("skipping the authorizer that auth.yaml names: %v", err)
 			continue
 		}
-		list = withoutKey(list, a)
+		list = withoutAssignments(list, externalKey(string(a.Action), a.Actor), "")
 		named = append(named, a)
 	}
 	// why after the loop: the file may name several authorizers for one key.

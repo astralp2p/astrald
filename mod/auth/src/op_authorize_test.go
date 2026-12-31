@@ -36,8 +36,8 @@ func askNode(t *testing.T, mod *Module, caller *astral.Identity, origin string, 
 	return receiveAuthz(t, channel.NewReceiver(out))
 }
 
-// askRig is a module that lets app ask, and whose authority for test.action and typ allows node alone.
-func askRig(t *testing.T, typ string) (mod *Module, stub *stubAsk, app, node *astral.Identity) {
+// askRig is a module that lets app ask, and whose authority for test.action allows node alone.
+func askRig(t *testing.T) (mod *Module, stub *stubAsk, app, node *astral.Identity) {
 	t.Helper()
 
 	app, node = astral.GenerateIdentity(), astral.GenerateIdentity()
@@ -47,14 +47,14 @@ func askRig(t *testing.T, typ string) (mod *Module, stub *stubAsk, app, node *as
 	}))
 	stub = &stubAsk{allow: map[string]bool{node.String(): true}}
 	mod.AddExternalAuthorizer("test.action", nil, ExternalConfig{}, stub)
-	mod.AddExternalAuthorizer(typ, nil, ExternalConfig{}, stub)
 	return mod, stub, app, node
 }
 
 func TestOpAuthorizeAnswersAboutTheActorOfTheAction(t *testing.T) {
 	const typ = "test.app.asked_action"
 	registerAction(t, typ)
-	mod, _, app, node := askRig(t, typ)
+	mod, stub, app, node := askRig(t)
+	mod.AddExternalAuthorizer(typ, nil, ExternalConfig{}, stub)
 
 	for _, q := range []func(*astral.Identity) astral.Object{
 		func(id *astral.Identity) astral.Object { return action(id) },
@@ -67,7 +67,7 @@ func TestOpAuthorizeAnswersAboutTheActorOfTheAction(t *testing.T) {
 }
 
 func TestOpAuthorizeRefusesACallerBeforeTheWalk(t *testing.T) {
-	mod, stub, app, node := askRig(t, "test.app.unused")
+	mod, stub, app, node := askRig(t)
 
 	requireAuthzNotPermitted(t, askNode(t, mod, astral.GenerateIdentity(), astral.OriginLocal, action(node)))
 	for _, origin := range []string{astral.OriginNetwork, astral.OriginMCP, "new"} {
@@ -79,7 +79,7 @@ func TestOpAuthorizeRefusesACallerBeforeTheWalk(t *testing.T) {
 }
 
 func TestOpAuthorizeRefusesWhatIsNoAction(t *testing.T) {
-	mod, _, app, node := askRig(t, "test.app.unused")
+	mod, _, app, node := askRig(t)
 	check := authapi.NewCheck(node)
 
 	for _, c := range []struct {
@@ -99,7 +99,7 @@ func TestOpAuthorizeRefusesWhatIsNoAction(t *testing.T) {
 // TestOpAuthorizeIsNoLocalQueryOfTheActor: a rule that a local query passes does not pass for the actor asked about,
 // who made no query.
 func TestOpAuthorizeIsNoLocalQueryOfTheActor(t *testing.T) {
-	mod, _, app, _ := askRig(t, "test.app.unused")
+	mod, _, app, _ := askRig(t)
 	manager := astral.GenerateIdentity()
 	mod.Add(authmod.Func[*testAction](func(ctx *astral.Context, a *testAction) bool {
 		return authmod.IsLocalQuery(ctx) && a.Actor().IsEqual(manager)

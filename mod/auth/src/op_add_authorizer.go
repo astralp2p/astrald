@@ -5,7 +5,6 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
-	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 type opAddAuthorizerArgs struct {
@@ -32,16 +31,7 @@ func (mod *Module) OpAddAuthorizer(ctx *astral.Context, q *routing.IncomingQuery
 	ch := channel.New(q.AcceptRaw(), channel.WithFormats(args.In, args.Out))
 	defer ch.Close()
 
-	// note: the action names the actor, so the name resolves first and its error answers only an authorized caller.
-	var actor *astral.Identity
-	var err error
-	if args.Actor != "" {
-		actor, err = mod.Dir.ResolveIdentity(args.Actor)
-	}
-
-	if !mod.Authorize(authmod.WithQueryOrigin(ctx, q.Origin()), &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(q.Caller()), Action: astral.String8(args.Action), TargetID: actor}) {
-		return ch.Send(authapi.ErrNotPermitted)
-	}
+	actor, err := mod.authorizeManage(ctx, q, args.Action, args.Actor)
 	if err != nil {
 		return ch.Send(astral.Err(err))
 	}

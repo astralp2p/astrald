@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -129,7 +130,7 @@ func TestAContractFromTheMailboxIdentityLendsOnlyWhatTheAuthorityGrantsIt(t *tes
 	if askRead(mod, reader, u) {
 		t.Fatal("a contract from U grants a read the authority refuses U")
 	}
-	if !askedAbout(authority.asked, u) {
+	if !slices.ContainsFunc(authority.asked, u.IsEqual) {
 		t.Fatal("the authority was not asked about U, the contract's issuer")
 	}
 
@@ -204,16 +205,6 @@ func TestTheExternalAuthorityGrantsADelegatedRead(t *testing.T) {
 	checkRefused(t, "the holder's listing", tryOp(t, mod.OpListMessages, listQuery(holder, u.String()), nil), false)
 	checkRefused(t, "the holder's read", tryOp(t, mod.OpReadMessages, readQuery(holder), inboxRead(u, id)), true)
 	checkRowsUnchanged(t, mod, rows)
-}
-
-// askedAbout answers whether id is among the actors asked.
-func askedAbout(asked []*astral.Identity, id *astral.Identity) bool {
-	for _, a := range asked {
-		if a.IsEqual(id) {
-			return true
-		}
-	}
-	return false
 }
 
 // A delegated read asks auth one question, mod.messaging.read_mailbox_action,

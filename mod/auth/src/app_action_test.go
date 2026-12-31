@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,13 +11,16 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 )
 
+// pageField is the field of its own that a type registered here has.
+var pageField = astral.Field{Name: "Page", Spec: &astral.PrimitiveSpec{PrimitiveType: "string8"}}
+
 // registerAction registers an action type at runtime, as an app does, with a field Page of its own.
 func registerAction(t *testing.T, name string) {
 	t.Helper()
 
 	registerType(t, name,
 		astral.Field{Name: "Check", Spec: &astral.RefSpec{Type: "mod.auth.check"}},
-		astral.Field{Name: "Page", Spec: &astral.PrimitiveSpec{PrimitiveType: "string8"}},
+		pageField,
 	)
 }
 
@@ -87,7 +91,7 @@ func TestAnAppsOwnActionIsLent(t *testing.T) {
 }
 
 func TestAuthorizeRefusesAnObjectThatIsNoAction(t *testing.T) {
-	registerType(t, "test.app.object", astral.Field{Name: "Page", Spec: &astral.PrimitiveSpec{PrimitiveType: "string8"}})
+	registerType(t, "test.app.object", pageField)
 	mod := testModule(t)
 	stub := &stubAsk{answer: true}
 	actor := astral.GenerateIdentity()
@@ -119,9 +123,7 @@ func TestAContractWaitsForItsType(t *testing.T) {
 		},
 		"a constraint's type": {
 			&authapi.Clause{Type: "test.app.early_action", Constraints: bundle(t, astral.NewUnparsedObject(limit, []byte{4, 'h', 'o', 'm', 'e'}))},
-			func() {
-				registerType(t, limit, astral.Field{Name: "Page", Spec: &astral.PrimitiveSpec{PrimitiveType: "string8"}})
-			},
+			func() { registerType(t, limit, pageField) },
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -208,7 +210,7 @@ func TestTheAuthorityJudgesTheConstraintsOfAnAppsAction(t *testing.T) {
 	if !mod.Authorize(ctx, appAction(t, typ, client)) {
 		t.Fatal("refused though the authority accepts the constraints")
 	}
-	if len(got) != 2 || got[0] != "inner" || got[1] != "outer" {
+	if !slices.Equal(got, []string{"inner", "outer"}) {
 		t.Fatalf("the authority received %v; want inner, outer", got)
 	}
 
