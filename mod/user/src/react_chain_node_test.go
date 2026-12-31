@@ -121,8 +121,7 @@ func fileContractRequest(t *testing.T, host *nodetest.Node, app *astral.Identity
 // the user on keyNode, which holds the user's key, once the set of keyNode
 // holds the request.
 //
-// why the user: a Privileged node answers the request of a Member or a
-// Trusted filer only when the user asks it to (answerContract).
+// why the user: no node answers a contract request on its own.
 func answerAsUser(t *testing.T, keyNode *nodetest.Node, id *astral.ObjectID) {
 	t.Helper()
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
