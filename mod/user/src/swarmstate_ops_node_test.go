@@ -64,6 +64,74 @@ func TestFollowOverRealLinkStreamsAdmittedThenEos(t *testing.T) {
 	}
 }
 
+// TestMemberReadsEveryEntryOverRealLink: a member that is no trusted member
+// reads each entry a lists with user.read_swarm_state_entry, one at a time and
+// in a batch.
+func TestMemberReadsEveryEntryOverRealLink(t *testing.T) {
+	a, b := joinedPair(t)
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	client := clientTo(b, a)
+	ids := usersrc.SwarmIDsForTest(swarmStoreOf(t, a))
+
+	requireEntry := func(id *astral.ObjectID, entry astral.Object, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("read %v: %v", id, err)
+		}
+		if got, err := astral.ResolveObjectID(entry); err != nil || !got.IsEqual(id) {
+			t.Fatalf("read %v = %v, %v; want the entry", id, got, err)
+		}
+	}
+	for _, id := range ids {
+		entry, err := client.ReadSwarmStateEntry(ctx, id)
+		requireEntry(id, entry, err)
+	}
+	n := 0
+	err := client.ReadSwarmStateEntries(ctx, ids, func(entry astral.Object, err error) {
+		requireEntry(ids[n], entry, err)
+		n++
+	})
+	if err != nil || n != len(ids) || n == 0 {
+		t.Fatalf("the batch answered %v of %v entries and ended with %v", n, len(ids), err)
+	}
+}
+
+// TestMemberSyncsFromPeerThatServesNoWatch: a member gets the entries of a peer
+// whose own watch holds the one vfs.watch its VFS allows, so the sync opens no
+// vfs.watch on the peer.
+func TestMemberSyncsFromPeerThatServesNoWatch(t *testing.T) {
+	a := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "", "vfs": "watch_instance_limit: 1\n"})
+	claim := a.Bootstrap("")
+	b := runClaimed(t, string(claim.Mnemonic))
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	before := addEntry(t, ctx, swarmStoreOf(t, a), requestOfNode(t, ctx, a))
+	admitMember(t, a, b)
+	store := swarmStoreOf(t, b)
+	requireSoon(t, "the member holds the entry added before the link", func() bool { return store.Has(before) })
+	if got := watchAnswers(t, ctx, b, b.Identity(), a, user.SwarmStateVFS, "/"); len(got) != 1 || got[0] == "" {
+		t.Fatalf("vfs.watch of the peer = %q; want refused", got)
+	}
+
+	after := addEntry(t, ctx, swarmStoreOf(t, a), requestOfNode(t, ctx, a))
+	requireSoon(t, "the member holds the entry added while it follows", func() bool { return store.Has(after) })
+}
+
+// joinedPair returns a claimed node a and a node b that joined its swarm as a
+// member that is no trusted member.
+func joinedPair(t *testing.T) (a, b *nodetest.Node) {
+	t.Helper()
+	a = nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	a.Bootstrap("")
+	waitActiveContract(t, a)
+	b = nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	b.AddEndpoint(a)
+	joinWhileUserAnswers(t, b, a, a)
+	settleJoins(t, a, b)
+	return a, b
+}
+
 // TestMemberReadsSwarmStateOverRealLink: a member that holds no other read
 // right on the VFSes of a reads each entry file of a with vfs.read and
 // lists and watches its VFS swarmstate, through the evaluator of the node. It
@@ -231,8 +299,9 @@ func TestNonMemberRefusedByBothOpsOverRealLink(t *testing.T) {
 }
 
 // requireSwarmOpsRefused fails the test unless the node to refuses the node
-// from user.follow_swarm_state, from vfs.watch of the VFS swarmstate and from vfs.read
-// of every entry file it holds, over a link between the two.
+// from user.follow_swarm_state, from vfs.watch of the VFS swarmstate, and from
+// user.read_swarm_state_entry and vfs.read of every entry it holds, over a link
+// between the two.
 func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 	t.Helper()
 
@@ -254,6 +323,9 @@ func requireSwarmOpsRefused(t *testing.T, from, to *nodetest.Node) {
 
 	store := swarmStoreOf(t, to)
 	for _, id := range usersrc.SwarmIDsForTest(store) {
+		if got, err := client.ReadSwarmStateEntry(ctx, id); !errors.Is(err, auth.ErrNotPermitted) {
+			t.Errorf("read entry %v on %v = %v, %v; want %v", id, to.Identity(), got, err, auth.ErrNotPermitted)
+		}
 		entry, _ := store.Get(id)
 		path := (&user.SwarmStateRef{ID: id, Kind: astral.String8(entry.ObjectType())}).Path()
 		if data, err := filesClientTo(from, to).Read(ctx, to.Identity(), path, 0, 0); err == nil {

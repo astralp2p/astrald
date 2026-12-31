@@ -140,3 +140,14 @@ func (f *carriedSwarmFiles) Read(ctx *astral.Context, name string) ([]byte, erro
 	}
 	return data, err
 }
+
+// entryRef returns the ref of the file name with the content id in the folder
+// of kind, or nil when the name is not the ID of the content, so the file holds
+// no entry.
+func entryRef(kind, name string, id *astral.ObjectID) *user.SwarmStateRef {
+	named, err := astral.ParseID(name)
+	if err != nil || !named.IsEqual(id) {
+		return nil
+	}
+	return &user.SwarmStateRef{ID: named, Kind: astral.String8(kind)}
+}

@@ -121,7 +121,7 @@ func TestCopiesConvergeToUnionAfterRestart(t *testing.T) {
 
 // TestFetchOnlyMissing: node c holds some entries of node a before the two
 // link. user.follow_swarm_state of a lists every entry, and c reads from a
-// with vfs.read the entries it lacks and no other.
+// with user.read_swarm_state_entry the entries it lacks and no other.
 //
 // why two nodes: c could ask a second peer for an entry while the answer of
 // the first is on its way, so the count would depend on timing.
