@@ -86,7 +86,7 @@ func infoOf(t *testing.T, mod *Module, vol *dbVolume) *vfsapi.Info {
 }
 
 // TestNamedVFSesOfOneIdentityAreSeparate: criterion 1. Two VFSes of one identity keep their own entries, usage,
-// inodes, evaluator and root ObjectID, and share the limits of the identity.
+// inodes and root ObjectID, and share the limits of the identity.
 func TestNamedVFSesOfOneIdentityAreSeparate(t *testing.T) {
 	f := newNamedFixture(t)
 	a, b := f.open("a"), f.open("b")
@@ -121,15 +121,8 @@ func TestNamedVFSesOfOneIdentityAreSeparate(t *testing.T) {
 	}
 
 	setLimits(t, f.mod, f.id, 100, 10)
-	endpoint := "astral://" + f.id.String() + ":" + vfsapi.MethodAuthorize
-	if err := f.mod.SetEvaluator(f.id, endpoint); err != nil {
-		t.Fatalf("SetEvaluator: %v", err)
-	}
 
 	infoA, infoB = infoOf(t, f.mod, f.a), infoOf(t, f.mod, f.b)
-	if string(infoA.Evaluator) != endpoint || string(infoB.Evaluator) != endpoint {
-		t.Errorf("evaluators a %q, b %q; want the identity's %q in both", infoA.Evaluator, infoB.Evaluator, endpoint)
-	}
 	for _, info := range []*vfsapi.Info{infoA, infoB} {
 		if info.Quota != 100 || info.InodeLimit != 10 || info.Usage != 8 || info.Inodes != 3 || info.VFSCount != 2 {
 			t.Errorf("%v = quota %v, inode limit %v, usage %v, inodes %v, count %v; want the identity's 100, 10, "+
@@ -334,7 +327,7 @@ func refContract(t *testing.T, issuer, subject *astral.Identity, action astral.O
 // TestClauseCoversNames: criterion 4, on the real auth module. A clause that lists the identity covers every VFS
 // of it; a clause that lists a mod.vfs.ref covers that name only, never another name of the identity.
 func TestClauseCoversNames(t *testing.T) {
-	mod, authority := authzModule(t)
+	mod, authority, _ := authzModule(t)
 	ctx := testContext()
 	owner, byRef, byID := astral.GenerateIdentity(), astral.GenerateIdentity(), astral.GenerateIdentity()
 	for _, name := range []string{defaultName, "a", "b"} {
@@ -389,44 +382,6 @@ func TestOwnerRoleAndHoldersCoverEveryName(t *testing.T) {
 	}
 	if _, err := mod.Open(app, app, "docs").Stat(ctx, "/f"); err != nil {
 		t.Fatalf("the owner stats its VFS named docs: %v", err)
-	}
-}
-
-// TestOneEvaluatorAnswersForEveryVFSOfTheIdentity: criterion 2. The identity's one evaluator is asked about each of
-// its VFSes, and each question carries the name of the VFS asked about, so the evaluator can tell them apart.
-func TestOneEvaluatorAnswersForEveryVFSOfTheIdentity(t *testing.T) {
-	f := newEvaluatorFixture(t)
-	owner, caller := astral.GenerateIdentity(), astral.GenerateIdentity()
-	createNamedVFS(t, f.mod, owner, "a")
-	createNamedVFS(t, f.mod, owner, "b")
-
-	endpoint := "astral://" + astral.GenerateIdentity().String() + ":" + vfsapi.MethodAuthorize
-	e := &fakeEvaluator{allow: true}
-	f.auth.evaluators[endpoint] = e
-	if err := f.mod.SetEvaluator(owner, endpoint); err != nil {
-		t.Fatalf("SetEvaluator: %v", err)
-	}
-
-	ctx := testContext()
-	if _, err := f.mod.vfsOf(caller, owner, "a").volume(ctx, accessRead); err != nil {
-		t.Fatalf("read of a, which the evaluator allows: %v", err)
-	}
-	if _, err := f.mod.vfsOf(caller, owner, "b").volume(ctx, accessWrite); err != nil {
-		t.Fatalf("write of b, which the evaluator allows: %v", err)
-	}
-	if len(e.asked) != 2 {
-		t.Fatalf("the evaluator was asked %d times, want twice", len(e.asked))
-	}
-	if got, ok := e.asked[0].(*vfsapi.ReadAction); !ok || got.Name != "a" || !got.VFSID.IsEqual(owner) {
-		t.Fatalf("the first question is %v, want a read of %v a", e.asked[0], owner)
-	}
-	if got, ok := e.asked[1].(*vfsapi.WriteAction); !ok || got.Name != "b" || !got.VFSID.IsEqual(owner) {
-		t.Fatalf("the second question is %v, want a write of %v b", e.asked[1], owner)
-	}
-
-	e.allow = false
-	if _, err := f.mod.vfsOf(caller, owner, "b").volume(ctx, accessRead); !errors.Is(err, vfsapi.ErrNotPermitted) {
-		t.Fatalf("read of b, which the evaluator refuses: %v", err)
 	}
 }
 

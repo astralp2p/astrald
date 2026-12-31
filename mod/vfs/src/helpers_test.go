@@ -11,7 +11,6 @@ import (
 	"github.com/astralp2p/astral-go/astral/log"
 	"github.com/astralp2p/astrald/core/assets"
 	authmod "github.com/astralp2p/astrald/mod/auth"
-	"github.com/astralp2p/astrald/mod/user"
 	"gorm.io/gorm"
 )
 
@@ -208,14 +207,6 @@ func (a *fakeAuth) Authorize(ctx *astral.Context, action authapi.Authorizable) b
 
 	return a.clauses[clauseKey(action.ObjectType(), action.Actor(), vfs)]
 }
-
-// fakeUser answers the identity of the node's user.
-type fakeUser struct {
-	user.Module
-	id *astral.Identity
-}
-
-func (u fakeUser) Identity() *astral.Identity { return u.id }
 
 func testContext() *astral.Context { return astral.NewContext(nil) }
 

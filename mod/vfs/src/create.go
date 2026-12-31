@@ -16,7 +16,7 @@ import (
 //
 // note: Load creates the default VFS of the node, so it exists before any module runs. mod/user creates the one that
 // holds SwarmState.
-// note: removing an app must remove its VFSes and its evaluator; astrald has no way to remove an app yet.
+// note: removing an app must remove its VFSes; astrald has no way to remove an app yet.
 func (mod *Module) CreateVFS(id *astral.Identity, name string) error {
 	if id.IsZero() {
 		return vfsapi.ErrNotPermitted

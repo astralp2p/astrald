@@ -46,8 +46,7 @@ from astral.objectid import object_id_of_bytes
 
 from lib import jsonops
 
-# why a deadline: a query nobody routes hangs rather than answering, and a
-# refusal that waits on an evaluator takes up to its 250 ms question.
+# why a deadline: a query nobody routes hangs rather than answering.
 DEADLINE = 15
 
 NOT_PERMITTED = "not permitted"

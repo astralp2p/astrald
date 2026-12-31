@@ -351,11 +351,10 @@ func TestWatchAsksForAReadAtOpenAndOnEachAdd(t *testing.T) {
 // TestWatchOpeningAsksForThePathItNames: the opening asks to read the path it names, and the whole VFS without one. An
 // invalid path opens no stream.
 func TestWatchOpeningAsksForThePathItNames(t *testing.T) {
-	f := newEvaluatorFixture(t)
-	vfs, e := f.vfsWithEvaluator(t, true)
-	caller := astral.GenerateIdentity()
+	f := newAuthFixture(t)
+	f.auth.clause(&vfsapi.ReadAction{}, f.caller, f.vfs)
 	open := func(path string) error {
-		s, err := f.mod.vfsOf(caller, vfs, defaultName).openWatchStream(testContext(), path)
+		s, err := f.mod.vfsOf(f.caller, f.vfs, defaultName).openWatchStream(testContext(), path)
 		if err == nil {
 			s.close()
 		}
@@ -366,8 +365,9 @@ func TestWatchOpeningAsksForThePathItNames(t *testing.T) {
 		if err := open(path); err != nil {
 			t.Fatalf("open with the path %q = %v", path, err)
 		}
-		if a, ok := e.asked[len(e.asked)-1].(*vfsapi.ReadAction); !ok || string(a.Path) != path {
-			t.Errorf("the opening asked %v, want a read of %q", e.asked[len(e.asked)-1], path)
+		asked := f.auth.asked[len(f.auth.asked)-1]
+		if a, ok := asked.(*vfsapi.ReadAction); !ok || string(a.Path) != path {
+			t.Errorf("the opening asked %v, want a read of %q", asked, path)
 		}
 	}
 	if err := open("a"); !errors.Is(err, vfsapi.ErrInvalidPath) {

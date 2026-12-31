@@ -2,6 +2,7 @@ package user
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/astralp2p/astral-go/astral"
 	"github.com/astralp2p/astral-go/lib/query"
 	"github.com/astralp2p/astral-go/lib/routing"
+	usermod "github.com/astralp2p/astrald/mod/user"
 )
 
 // TestExchangeAdmitsOnlyTheMembershipOfTheCaller: the op adds the caller's own
@@ -92,4 +94,18 @@ func TestExchangeEndsOnASilentOrWrongCaller(t *testing.T) {
 			t.Fatalf("the op returned %v after it answered %v; want an error and nothing", err, objs)
 		}
 	})
+}
+
+// TestExchangeMembershipIsMounted: the module serves the op under the name the
+// astral-go client queries.
+func TestExchangeMembershipIsMounted(t *testing.T) {
+	mod := &Module{}
+	if err := mod.router.AddStructPrefix(mod, "Op"); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+
+	name, ok := strings.CutPrefix(user.OpExchangeMembership, usermod.ModuleName+".")
+	if !ok || !mod.router.HasRoute(name) {
+		t.Fatalf("no route %q in scope %q for %q", name, usermod.ModuleName, user.OpExchangeMembership)
+	}
 }

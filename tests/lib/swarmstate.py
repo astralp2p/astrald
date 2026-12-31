@@ -2,10 +2,10 @@
 shares (mod/user/src/swarmstate).
 
 `user.follow_swarm_state` lists a ref `{ID, Kind}` for each entry a node
-holds, `objects.load` answers one entry by its ID, and `user.swarm_requests`
-lists the requests with their status. The follow and the requests authorize
-SeeSwarm; `objects.load` authorizes a reader of the node's VFS, such as the
-User.
+holds, `user.read_swarm_state_entry` and `objects.load` answer one entry by its
+ID, and `user.swarm_requests` lists the requests with their status. The follow,
+the read and the requests authorize SeeSwarm; `objects.load` authorizes a reader
+of the node's VFS, such as the User.
 
 why objects.load and not vfs.read of the entry's file: vfs.read answers the
 raw bytes, which astral-py does not decode.
@@ -40,6 +40,18 @@ async def entries(client, **kw) -> dict:
             raise jsonops.OpError(f"{qs}: {doc['Object']}")
         out[id_] = doc
     return out
+
+
+async def entry(client, id_: str, **kw) -> dict:
+    """The envelope `{Type, Object}` that `user.read_swarm_state_entry` answers
+    for one entry ID: the signed entry, or an `error_message`. `kw` goes to the
+    query, as `target=` does.
+    """
+    qs = "user.read_swarm_state_entry?" + urlencode({"id": id_, "out": "json"})
+    docs = await jsonops.call(client, qs, **kw)
+    if not docs:
+        raise jsonops.OpError(f"{qs}: the op answered nothing")
+    return docs[0]
 
 
 async def expulsions(client) -> dict:

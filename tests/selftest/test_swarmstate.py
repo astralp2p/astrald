@@ -70,6 +70,24 @@ class TestEntries(unittest.IsolatedAsyncioTestCase):
                          [{"raw": True, "timeout": 30}] * 2)
 
 
+class TestEntry(unittest.IsolatedAsyncioTestCase):
+    async def test_the_envelope_of_the_op_is_answered_and_the_keywords_reach_the_stream(self):
+        contract = envelope("mod.auth.signed_contract", {"Contract": {"Issuer": USER}})
+        c = answering({"user.read_swarm_state_entry?id=id-contract&out=json": [contract]})
+        self.assertEqual(await swarmstate.entry(c, "id-contract", target=NODE), contract)
+        self.assertEqual(c.streams[0].kw, {"raw": True, "target": NODE})
+
+    async def test_a_refusal_is_answered_as_its_envelope(self):
+        refusal = envelope("error_message", "not permitted")
+        c = answering({"user.read_swarm_state_entry?id=x&out=json": [refusal]})
+        self.assertEqual(await swarmstate.entry(c, "x"), refusal)
+
+    async def test_an_empty_answer_raises(self):
+        c = answering({"user.read_swarm_state_entry?id=x&out=json": []})
+        with self.assertRaises(jsonops.OpError):
+            await swarmstate.entry(c, "x")
+
+
 class TestFiledExpelRequests(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_requests_of_the_filer_for_the_subject_are_answered(self):
         other = {**REQ, "Subject": NODE}
