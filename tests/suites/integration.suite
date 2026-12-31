@@ -89,10 +89,6 @@ app-node-restart-reconnect
 services-node-restart
 services-consumer-restart
 blueprint-survives-restart
-mcp-origin
-messaging-ops
-mcp-peer
-messaging-two-node
 basic-strategy-stalled-endpoint-released
 manager-setup
 authorizers-persist

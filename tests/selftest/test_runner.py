@@ -562,10 +562,10 @@ class TestBareSelections(unittest.TestCase):
                 for w in runner.planner.plan(self.all, list(selection))]
 
     def test_a_destroyer_runs_after_the_test_it_would_break(self):
-        # why: ordered by depth alone, expel-node ran first and mcp-peer met
+        # why: ordered by depth alone, expel-node ran first and app-query met
         # a swarm with node2 already expelled
-        [order] = self.worlds("expel-node", "mcp-peer")
-        self.assertLess(order.index("mcp-peer"), order.index("expel-node"))
+        [order] = self.worlds("expel-node", "app-query")
+        self.assertLess(order.index("app-query"), order.index("expel-node"))
         self.assertEqual(order[-1], "expel-node")
 
     def test_an_observer_runs_before_a_producer_at_its_depth(self):

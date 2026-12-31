@@ -70,7 +70,7 @@ func TestOpAuthorizeRefusesACallerBeforeTheWalk(t *testing.T) {
 	mod, stub, app, node := askRig(t)
 
 	requireAuthzNotPermitted(t, askNode(t, mod, astral.GenerateIdentity(), astral.OriginLocal, action(node)))
-	for _, origin := range []string{astral.OriginNetwork, astral.OriginMCP, "new"} {
+	for _, origin := range []string{astral.OriginNetwork, "new"} {
 		requireAuthzError(t, askNode(t, mod, app, origin, action(node)), "origin not allowed: "+origin)
 	}
 	if len(stub.asked) != 0 {

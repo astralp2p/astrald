@@ -92,7 +92,7 @@ func TestExpelRefusesNetworkOrigin(t *testing.T) {
 // TestExpelLocalOriginStillWorks: every origin but network passes. user.expel
 // answers the ban, stores it and pushes it to the peer.
 func TestExpelLocalOriginStillWorks(t *testing.T) {
-	for _, origin := range []string{"", astral.OriginLocal, astral.OriginMCP} {
+	for _, origin := range []string{"", astral.OriginLocal, "new"} {
 		t.Run("origin="+origin, func(t *testing.T) {
 			f := newExpelFixture(t)
 

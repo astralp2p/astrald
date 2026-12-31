@@ -108,10 +108,10 @@ func TestDeriveIdentityPreviewsBootstrap(t *testing.T) {
 	}
 }
 
-// TestDeriveIdentityRejectsNonLocalOrigins: a query of origin network or mcp is
+// TestDeriveIdentityRejectsNonLocalOrigins: a query of any origin but local is
 // answered astral.ErrOriginNotAllowed naming the origin.
 func TestDeriveIdentityRejectsNonLocalOrigins(t *testing.T) {
-	for _, origin := range []string{astral.OriginNetwork, astral.OriginMCP} {
+	for _, origin := range []string{astral.OriginNetwork, "new"} {
 		t.Run(origin, func(t *testing.T) {
 			f := newBootstrapFixture()
 

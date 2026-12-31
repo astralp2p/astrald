@@ -1,8 +1,8 @@
 w0 local:  app-handler-unroute → bootstrap-user-software-key
            → basic-strategy-gw-cycle → adopt-node → app-discover-swarm
-           → app-discover-follow → messaging-two-node → node-query-sibling-app
-           → app-call-remote → app-ping-pong → swarm-authz-matrix
-           → swarm-roster-sync → link-self-heal
+           → app-discover-follow → node-query-sibling-app → app-call-remote
+           → app-ping-pong → swarm-authz-matrix → swarm-roster-sync
+           → link-self-heal
 w1 local:  bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*
            → swarm-member-restart
 w2 local:  bootstrap-user-software-key* → adopt-node* → swarm-roster-sync*

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Driver: set an action-wide and an actor-specific authorizer on node1.
 
-The driver acts and judges nothing: it sets two `ManageAgent` assignments with
+The driver acts and judges nothing: it sets two assignments of one action with
 `auth.set_authorizer`. The harness restarts node1 next (test.toml `restart`),
 and the oracle looks for them.
 
@@ -19,9 +19,9 @@ import astral
 
 from lib.sessionio import load, write_facts
 
-# why this action: only the mcp agent ops ask it, so the assignments decide
-# nothing node1 asks while they stand.
-ACTION = "mod.mcp.manage_agent_action"
+# why this action: no module and no app defines it, so the assignments decide
+# nothing node1 asks while they stand. auth.set_authorizer takes any name.
+ACTION = "test.authorizers_persist_action"
 # why these keys: 1 G and 2 G of secp256k1 are valid public keys that no node
 # in any world holds.
 AUTHORITY = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"

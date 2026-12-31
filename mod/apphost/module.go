@@ -19,9 +19,8 @@ const DefaultTokenDuration = astral.Duration(time.Hour * 24 * 365) // 1 year
 // Extra keys apphost sets on an inbound guest query so ops can apply their own
 // authorization. Each is set only when true; absence carries the negative.
 const (
-	ExtraOriginWeb  = "origin-web"  // browser Origin header; set for WebSocket guests
-	ExtraAnonymous  = "anonymous"   // set when the guest session presented no token
-	ExtraHTTPRemote = "http-remote" // set on an HTTP query from a non-loopback TCP client
+	ExtraOriginWeb = "origin-web" // browser Origin header; set for WebSocket guests
+	ExtraAnonymous = "anonymous"  // set when the guest session presented no token
 )
 
 // Module is the public API surface of the apphost module.
@@ -30,17 +29,10 @@ type Module interface {
 	AuthenticateToken(string) (*astral.Identity, error)
 	DeleteAccessToken(string) error
 
-	// DeleteAccessTokens removes every access token issued for identity,
-	// expired ones included. An identity holding none is not an error.
-	DeleteAccessTokens(identity *astral.Identity) error
-
 	// ProvisionApp mints an App identity with no registration request: a key
 	// pair, its hosting contract carrying clauses, and an access token. Before it writes
 	// anything, it refuses a clause that auth.ValidateClause refuses as requested.
 	ProvisionApp(ctx *astral.Context, clauses []*auth.Clause) (*apphost.AccessToken, error)
-
-	// MintApp mints an identity and its hosting contract, with no token.
-	MintApp(ctx *astral.Context) (*astral.Identity, error)
 
 	// IsSwarmApp reports whether app is an app hosted on this node or on a
 	// manager of the local swarm: the subject of an active contract giving it

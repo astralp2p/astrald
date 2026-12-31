@@ -18,8 +18,8 @@ type opSignContractArgs struct {
 
 // OpSignContract reads contracts from the channel, signs each as its issuer and
 // as its subject with keys the node holds, and writes back a SignedContract or
-// an error per contract. A query of any origin other than local, a link's and
-// MCP's included, is answered astral.ErrOriginNotAllowed.
+// an error per contract. A query of any origin other than local, a link's
+// included, is answered astral.ErrOriginNotAllowed.
 //
 // note: a command of a shell.shell session carries the session's origin, so a
 // session opened over a link is answered astral.ErrOriginNotAllowed too.

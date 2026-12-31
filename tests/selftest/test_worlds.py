@@ -120,15 +120,15 @@ class TestIsolatedWorlds(unittest.TestCase):
 
 class TestWorldConfig(unittest.TestCase):
     def test_each_world_opens_with_its_own_merged_overrides(self):
-        off = {"node1": {"mcp": {"bind_mcp": ""}}}
-        on = {"node1": {"mcp": {"bind_mcp": "tcp:127.0.0.1:1"}}}
+        slow = {"node1": {"objects": {"sweep": "5s"}}}
+        fast = {"node1": {"objects": {"sweep": "1s"}}}
         with tempfile.TemporaryDirectory() as tmp:
             _, doc, opened = run_worlds(Path(tmp), ["observer", "reader"],
-                                        config={"observer": off,
-                                                "reader": on})
+                                        config={"observer": slow,
+                                                "reader": fast})
         # the clash forks reader into a world of its own, replaying build
         self.assertEqual([(name, w.config) for name, w in opened],
-                         [("w0", off), ("w1", on)])
+                         [("w0", slow), ("w1", fast)])
         self.assertEqual([e["status"] for e in doc["entries"]],
                          ["pass"] * 4)
 
@@ -150,19 +150,15 @@ class TestLocalWorldConfig(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(local, "LocalNode", Node):
             world = local.LocalWorld(Path(tmp) / "session", Path("astrald"),
-                                     PortSpan(20800, 20), config={"nomcp1": {
-                                         "mcp": {"bind_mcp": ""}}})
+                                     PortSpan(20800, 20), config={"node2": {
+                                         "objects": {"sweep": "5s"}}})
             try:
                 world.ensure(SimpleNamespace(name="t", ops=[],
-                                              nodes=["node1", "nomcp1"]))
-                views = world.nodes()
+                                              nodes=["node1", "node2"]))
             finally:
                 world.close(keep=False)
-        self.assertEqual(started["nomcp1"].configs["mcp"]["bind_mcp"], "")
-        self.assertEqual(started["node1"].configs["mcp"]["bind_mcp"],
-                         "tcp:127.0.0.1:20804")
-        self.assertEqual((views["node1"]["serves_mcp"],
-                          views["nomcp1"]["serves_mcp"]), (True, False))
+        self.assertEqual(started["node2"].configs["objects"]["sweep"], "5s")
+        self.assertNotIn("sweep", started["node1"].configs["objects"])
 
 
 class TestLocalNodeReadiness(unittest.TestCase):
@@ -277,7 +273,7 @@ class StopsForGood(StartsNothing):
     def __init__(self, name, root, binary, ports, configs=None):
         super().__init__(name, root, binary, ports, configs)
         self.endpoint, self.token, self.identity = f"tcp:{name}", "t", name
-        self.root, self.serves_mcp, self.restarts = root, True, 0
+        self.root, self.restarts = root, 0
 
     def alive(self):
         return not self.stopped

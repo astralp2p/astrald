@@ -284,8 +284,8 @@ func routeSignContract(t *testing.T, mod *Module, caller *astral.Identity, origi
 	return in, out, err
 }
 
-// TestSignContractRefusesNonLocalOrigins: a peer's or an MCP client's query,
-// or one of an origin the op does not know, is answered
+// TestSignContractRefusesNonLocalOrigins: a peer's query, or one of an
+// origin the op does not know, is answered
 // astral.ErrOriginNotAllowed before the op reads a contract; a local one is
 // accepted.
 func TestSignContractRefusesNonLocalOrigins(t *testing.T) {
@@ -297,7 +297,6 @@ func TestSignContractRefusesNonLocalOrigins(t *testing.T) {
 		{"", false},
 		{astral.OriginLocal, false},
 		{astral.OriginNetwork, true},
-		{astral.OriginMCP, true},
 		{"somewhere-new", true},
 	} {
 		r := newGuardRig(t)

@@ -362,7 +362,7 @@ func TestRegisterSignerRefusesBeforeReadingKeys(t *testing.T) {
 	})
 	t.Run("an origin not yet judged", func(t *testing.T) {
 		mod, _ := newSignerModule()
-		ch := openBinding(t, mod, astral.GenerateIdentity(), "mcp")
+		ch := openBinding(t, mod, astral.GenerateIdentity(), "new")
 		refusal := expectObject[*astral.ErrorMessage](t, ch)
 		if !strings.Contains(refusal.Error(), "origin not allowed") {
 			t.Fatalf("refusal = %q", refusal)

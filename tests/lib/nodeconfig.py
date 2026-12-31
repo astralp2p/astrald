@@ -9,11 +9,6 @@ silently rot as astrald grows.
 Concurrent runs on one host never share a port: each run leases its own
 span of ports before its first node starts.
 
-Mail between participants is decided by an external authority on a loopback
-port of the node's own. Nothing listens there unless a driver serves it, and an
-authority that cannot be reached permits nothing.
-
-Every node serves MCP and declares the tools in NODE_OP_TOOLS and PEER_TOOLS.
 A test changes any of this for its world with a `[config.<node>.<module>]`
 override, merged key by key on top of what is built here.
 """
@@ -26,62 +21,6 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
-
-# The tools a node serving MCP declares, by the node operation each one puts:
-# the operation's path, then the tool's name. mcp-origin calls each as an agent.
-#
-# why every one answers an agent when the origin guard is removed — the bar for
-# membership: shell.shell is an interactive op shell over the whole scope tree;
-# mcp.list_agents is mod/mcp's own, and returns every tenant's agent;
-# messaging.create_mailbox is mod/messaging's own, and mints a credential.
-#
-# why not nodes.new_link: it refuses an argument-less call on its own, so it
-# reads the same guarded or not and witnesses nothing.
-#
-# why every MCP node declares them: the node refuses each of these queries for
-# its MCP origin, so they reach nothing wherever they are declared.
-NODE_OP_TOOLS = {
-    "shell.shell": "node_shell",
-    "mcp.list_agents": "node_list_agents",
-    "messaging.create_mailbox": "node_create_mailbox",
-}
-
-# The alias the node-op PEER_TOOLS queries name as their target. mcp-peer sets
-# it on node1 to node2's identity. On a node where nothing sets it, a peer tool
-# answers `unknown target`.
-PEER_ALIAS = "peer"
-
-# The path of the PEER_TOOLS tool that an app on the peer answers, and the
-# alias it names as its target instead of PEER_ALIAS. mcp-peer sets the alias
-# on node1 to the identity of the app it serves on node2.
-#
-# why an alias of its own: apphost.register_handler refuses the node identity
-# (mod/apphost/src/op_register_handler.go), so the app answers for an identity
-# of its own, and a query naming node2 reaches no app.
-PEER_APP_PATH = "test.mcp_peer.caller"
-PEER_APP_ALIAS = "peer-app"
-
-# The tools a node serving MCP declares against the peer, by the path each one
-# puts: the path, then the tool's name. Each names the alias peer_target gives
-# it. mcp-peer calls each as an agent.
-#
-# why nodes.links and user.list_siblings: the peer answers both to the node the
-# query leaves from, and refuses both to an agent that node hosts — the first
-# asks mod.nodes.see_links_action, the second mod.user.see_swarm_action. A peer
-# answering either to an agent reads the query as the agent's node's.
-#
-# why test.mcp_peer.caller: it is an app mcp-peer serves on the peer, answering
-# the caller the peer read, so the agent's own identity is witnessed arriving.
-PEER_TOOLS = {
-    "nodes.links": "peer_links",
-    "user.list_siblings": "peer_list_siblings",
-    PEER_APP_PATH: "peer_caller",
-}
-
-
-def peer_target(path: str) -> str:
-    """The alias the PEER_TOOLS tool that puts `path` names as its target."""
-    return PEER_APP_ALIAS if path == PEER_APP_PATH else PEER_ALIAS
 
 # why a sweep this short: the node's default is a minute, which is longer than
 # most tests live, so an expired external registration would still be in memory
@@ -130,25 +69,6 @@ def harness_configs(listen: list, token: str) -> dict:
 
 OBJECTS = {"external_registration_sweep_interval": "1s"}
 
-# why an authority at all: mod/messaging holds no reachability of its own, and
-# no handler grants the two mail actions, so a node without one refuses every
-# message. Naming a port a driver may serve lets a test admit one; an unserved
-# port refuses, which is what a node configured with none answers.
-#
-# why mod.messaging.read_mailbox_action is listed: no handler grants it, so a
-# node without an authority for it refuses every delegated read. A test grants
-# a delegated read here.
-#
-# why mod.messaging.hosted_mailbox_role is not listed: a node hosts a mailbox
-# under the contract it issues the mailbox's identity, and auth's chain walk
-# answers that without leaving the node.
-AUTH_ACTIONS = [
-    "mod.messaging.send_message_action",
-    "mod.messaging.receive_message_action",
-    "mod.messaging.read_mailbox_action",
-]
-
-
 # the characters a config file escapes although JSON writes them raw: those
 # outside YAML's printable set, and the ones YAML reads as a line break
 YAML_ESCAPED = re.compile("[\x7f-\x9f\u2028\u2029\ufffe\uffff]")
@@ -160,21 +80,10 @@ class NodePorts:
     tcp: int
     ether: int
     kcp: int
-    mcp: int
-    authority: int
-
-    @property
-    def authority_url(self) -> str:
-        return authority_url("127.0.0.1", self.authority)
 
 
-def authority_url(host: str, port: int) -> str:
-    """The external authority a node asks, served by a driver at host."""
-    return f"http://{host}:{port}/authorize"
-
-
-# Ports per node: +0 apphost, +1 tcp, +2 ether, +3 kcp, +4 mcp, +5 authority;
-# +6..+9 are unused.
+# Ports per node: +0 apphost, +1 tcp, +2 ether, +3 kcp; +4..+9 are
+# unused.
 PORTS_PER_NODE = 10
 
 
@@ -211,8 +120,7 @@ def overlay(modules: dict, overrides: dict | None) -> dict:
 
 def ports_for(base: int, index: int) -> NodePorts:
     p = base + PORTS_PER_NODE * index
-    return NodePorts(apphost=p, tcp=p + 1, ether=p + 2, kcp=p + 3, mcp=p + 4,
-                     authority=p + 5)
+    return NodePorts(apphost=p, tcp=p + 1, ether=p + 2, kcp=p + 3)
 
 
 class PortsBusy(Exception):
@@ -255,8 +163,8 @@ def lease_ports(base: int, span: int, spans: int) -> PortLease:
 #
 # why 127.0.0.1 beside 0.0.0.0 for TCP: under SO_REUSEADDR, macOS and the
 # BSDs refuse a bind only to a holder of the exact address it names, so a
-# 0.0.0.0 probe binds over a 127.0.0.1 listener — the address apphost, mcp
-# and the authority hold. Linux refuses it either way. 0.0.0.0 still catches
+# 0.0.0.0 probe binds over a 127.0.0.1 listener — the address apphost
+# holds. Linux refuses it either way. 0.0.0.0 still catches
 # a 0.0.0.0 holder, and the dual-stack [::] that Go binds for ":port".
 # why UDP binds 0.0.0.0 alone: it sets no SO_REUSEADDR, so every OS refuses
 # it beside a holder on any IPv4 address, or a dual-stack [::].
@@ -278,30 +186,6 @@ def _bindable(port: int) -> bool:
     return True
 
 
-def mcp_config(bind: str) -> dict:
-    """mod/mcp's config: the server bound at `bind`, and every declared tool.
-
-    why bound at all: the MCP server is off unless bind_mcp names an endpoint
-    (mod/mcp defaults to a single fixed port, which two nodes would fight
-    over). An empty bind_mcp turns it off, and mod/mcp still loads.
-    """
-    tools = [{"name": name,
-              "description": f"Put {path} to this node as the agent.",
-              "query": f"astral://localnode:{path}"}
-             for path, name in NODE_OP_TOOLS.items()]
-    tools += [{"name": name,
-               "description": f"Put {path} to the peer node as the agent.",
-               "query": f"astral://{peer_target(path)}:{path}"}
-              for path, name in PEER_TOOLS.items()]
-    return {"bind_mcp": bind, "tools": tools}
-
-
-def auth_config(url: str) -> dict:
-    """mod/auth's config: the external authority at `url` for AUTH_ACTIONS."""
-    return {"external_authorizers": [
-        {"endpoint": url, "actions": list(AUTH_ACTIONS)}]}
-
-
 def module_configs(ports: NodePorts, token: str,
                    overrides: dict | None = None) -> dict:
     """module -> the config a node starts with: the harness's base, and a
@@ -315,16 +199,9 @@ def module_configs(ports: NodePorts, token: str,
         "tcp": {"listen_port": ports.tcp},
         "ether": {"udp_port": ports.ether},
         "kcp": {"listen_port": ports.kcp},
-        "mcp": mcp_config(f"tcp:127.0.0.1:{ports.mcp}"),
         "objects": dict(OBJECTS),
-        "auth": auth_config(ports.authority_url),
     }
     return overlay(cfg, overrides)
-
-
-def serves_mcp(configs: dict) -> bool:
-    """Whether a node started with these configs runs its MCP server."""
-    return bool(configs.get("mcp", {}).get("bind_mcp"))
 
 
 def config_text(doc: dict) -> str:

@@ -1,7 +1,0 @@
-nodes   = ["node1", "node2"]
-timeout = 180
-after   = "adopt-node"
-host_listener = "serves each node's external authority, which the node dials"
-facts   = ["ann", "ann_token", "answer", "ask", "ben", "ben_token", "cal",
-           "exchange", "hosts", "questions", "turned_away", "unknown",
-           "unknown_path"]

@@ -15,17 +15,15 @@ KEYS = {"nodes", "timeout", "restart", "restart_kill", "stop", "after",
 MODULE = re.compile(r"[a-z][a-z0-9_]*")
 
 # (module, key) the harness owns: the ports a world leases, the token the
-# session view hands drivers, the authority it points drivers at, and the
-# apphost HTTP listener it turns off.
+# session view hands drivers, and the apphost HTTP listener it turns off.
 # why refused: an override of one breaks what the session view promises — a
 # replaced token leaves a node no driver can reach, and a moved port sends
-# drivers to nothing. mcp.bind_mcp may only be emptied, since mcp_url names
-# the leased port. bind_http names a port no lease covers, so two runs, or
+# drivers to nothing. bind_http names a port no lease covers, so two runs, or
 # a developer's own daemon, would bind it at once.
 HARNESS_KEYS = {("apphost", "listen"), ("apphost", "tokens"),
                 ("apphost", "bind_http"),
                 ("tcp", "listen_port"), ("ether", "udp_port"),
-                ("kcp", "listen_port"), ("auth", "external_authorizers")}
+                ("kcp", "listen_port")}
 
 # (module, key) of HARNESS_KEYS that a test with ops may set: the listen ports
 # of a node's transports.
@@ -217,12 +215,10 @@ def _config(name: str, raw: dict, nodes: list, vm: bool) -> dict:
                 if vm and (module, key) in VM_PORT_KEYS:
                     _check_port(name, where, v)
                     continue
-                if (module, key) in HARNESS_KEYS or (
-                        (module, key) == ("mcp", "bind_mcp") and v != ""):
+                if (module, key) in HARNESS_KEYS:
                     raise ValueError(f"{name}: {where} is the harness's to "
-                                     "set (mcp.bind_mcp may only be \"\"; "
-                                     "a test with ops may set tcp and kcp "
-                                     "listen_port)")
+                                     "set (a test with ops may set tcp and "
+                                     "kcp listen_port)")
                 _check_value(name, where, v)
     return value
 

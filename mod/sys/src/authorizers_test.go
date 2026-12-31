@@ -6,8 +6,6 @@ import (
 	"github.com/astralp2p/astral-go/api/apphost"
 	authapi "github.com/astralp2p/astral-go/api/auth"
 	"github.com/astralp2p/astral-go/api/dir"
-	"github.com/astralp2p/astral-go/api/mcp"
-	"github.com/astralp2p/astral-go/api/messaging"
 	"github.com/astralp2p/astral-go/api/secp256k1"
 	"github.com/astralp2p/astral-go/api/shell"
 	"github.com/astralp2p/astral-go/api/tree"
@@ -56,12 +54,6 @@ var managerRows = []managerRow{
 	}},
 	{"apphost.cancel_query", true, func(a *astral.Identity) authapi.Authorizable {
 		return &apphost.CancelQueryAction{Check: authapi.NewCheck(a)}
-	}},
-	{"mcp.manage_agent", true, func(a *astral.Identity) authapi.Authorizable {
-		return &mcp.ManageAgentAction{Check: authapi.NewCheck(a)}
-	}},
-	{"messaging.manage_mailbox", true, func(a *astral.Identity) authapi.Authorizable {
-		return &messaging.ManageMailboxAction{Check: authapi.NewCheck(a)}
 	}},
 	{"auth.manage_authorizer", true, func(a *astral.Identity) authapi.Authorizable {
 		return &authapi.ManageAuthorizerAction{Check: authapi.NewCheck(a)}
@@ -126,7 +118,7 @@ func TestManagerIsRefusedLocalRowsOnOtherQueries(t *testing.T) {
 	manager := astral.GenerateIdentity()
 
 	for _, row := range managerRows {
-		for _, origin := range []string{astral.OriginLocal, "", astral.OriginNetwork, astral.OriginMCP, "unmarked"} {
+		for _, origin := range []string{astral.OriginLocal, "", astral.OriginNetwork, "new", "unmarked"} {
 			t.Run(row.name+"/"+origin, func(t *testing.T) {
 				mod, _, _ := freshModule()
 				mod.appointment.Manager.Set(astral.NewContext(nil), manager)
@@ -190,7 +182,7 @@ func TestManagerSudoesAsTheNodeOnLocalQueriesOnly(t *testing.T) {
 	if !holds(mod, local, sudo(manager, node)) {
 		t.Fatal("the manager is refused sudo as the node on a local query")
 	}
-	for _, origin := range []string{astral.OriginNetwork, astral.OriginMCP} {
+	for _, origin := range []string{astral.OriginNetwork, "new"} {
 		if holds(mod, queryFrom(origin), sudo(manager, node)) {
 			t.Fatalf("the manager passes sudo as the node from origin %q", origin)
 		}

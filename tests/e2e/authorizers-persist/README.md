@@ -5,8 +5,8 @@ node1 keeps the external authorizer assignments it records across a restart.
 - **env** node · **start** `bootstrap-user-software-key`'s world · **saves** — ·
   **restart** `node1`
 - **driver** `script.py` — as node1's own token, sets an action-wide and an
-  actor-specific `mod.mcp.manage_agent_action` authorizer with
-  `auth.set_authorizer`; only the mcp agent ops ask that action, so the
+  actor-specific `test.authorizers_persist_action` authorizer with
+  `auth.set_authorizer`; no module and no app defines that action, so the
   assignments decide nothing node1 asks while they stand. Both name an
   authority no node serves, since nothing asks a question: an authority is
   resolved when it is first asked, not when it is set. A failed set removes

@@ -1,9 +1,9 @@
 """Ops driven over apphost with JSON on both sides of the channel.
 
-why JSON and not astral-py's codecs: astral-py registers no messaging types,
-and the {Type, Object} envelope is the node's own lossless text form of every
-object it knows, so a driver reads and writes those types with no codec of its
-own. The query string names `out=json`, and `in=json` for an op that reads a
+why JSON and not astral-py's codecs: astral-py registers no type of some
+modules, and the {Type, Object} envelope is the node's own lossless text form
+of every object it knows, so a driver reads and writes those types with no
+codec of its own. The query string names `out=json`, and `in=json` for an op that reads a
 body.
 
 why the stream is raw: astral-py's framed reader decodes each object with its

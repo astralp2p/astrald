@@ -25,8 +25,6 @@ They should only be used for extending low-level functionality of the node.
 | ip                                   | reports local IP addresses, subnets, and the default gateway |
 | kcp                                  | KCP driver                                                   |
 | log                                  | writes and streams the node log                              |
-| [mcp](mcp/src/README.md)             | serves MCP to AI agents on the astral network                |
-| [messaging](messaging/src/README.md) | hosts participant mailboxes and carries mail between them    |
 | nat                                  | punches UDP holes through NAT                                |
 | nearby                               | discovers other nodes in local networks                      |
 | nodes                                | manages links to other nodes and their endpoints             |
