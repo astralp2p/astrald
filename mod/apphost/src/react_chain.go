@@ -21,6 +21,10 @@ import (
 // expires at authmod.ClauseExpiry of the request, bound by the host link. The
 // app link is the request's result.
 //
+// A request for actions that apps own needs no host link: once it holds an
+// Approval that auth allows, the app link carries its clauses. The external
+// authority of the action answers for this node, so no approver lends it.
+//
 // why this node signs as the app too: it holds the key of every app it hosts,
 // so it signs both sides and adds the link with no proposal (the decided
 // default of the chain ticket).
@@ -56,16 +60,22 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *userap
 	if hasAppLink(v, id, self, req.Identity) || !mod.holdsKey(req.Identity) {
 		return nil, nil
 	}
-	parent := mod.hostLink(ctx, v, id)
-	if parent == nil {
+	clauses, until := req.Permits, astral.Time{}
+	if !authmod.AreAppActions(req.Permits) {
+		parent := mod.hostLink(ctx, v, id)
+		if parent == nil {
+			return nil, nil
+		}
+		clauses, until = parent.Clauses, parent.ExpiresAt
+	} else if !mod.approved(ctx, v, id, approveContract) {
 		return nil, nil
 	}
 
 	link := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    self,
 		Subject:   req.Identity,
-		Clauses:   undelegable(parent.Clauses),
-		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, parent.ExpiresAt),
+		Clauses:   undelegable(clauses),
+		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, until),
 		RequestID: id,
 	}}
 	if err = mod.Auth.SignContract(ctx, link); err != nil {
@@ -95,12 +105,16 @@ func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral
 		if sc.IsNil() || sc.RequestID == nil || !sc.RequestID.IsEqual(id) || !sc.Subject.IsEqual(self) || v.Expelled(sc.Issuer) {
 			return false
 		}
-		if mod.Auth.Authorize(ctx, &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(sc.Issuer), RequestID: id}) {
+		if mod.Auth.Authorize(ctx, approveContract(sc.Issuer, id)) {
 			found = sc
 		}
 		return found != nil
 	})
 	return found
+}
+
+func approveContract(issuer *astral.Identity, id *astral.ObjectID) authapi.Authorizable {
+	return &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(issuer), RequestID: id}
 }
 
 // isSwarmUser reports whether id is the user that claimed this node.

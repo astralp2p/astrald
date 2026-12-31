@@ -44,6 +44,7 @@ func (mod *Module) Authorizers() []authmod.TypedHandler {
 		authmod.Func[*user.AnswerRequestAction](mod.isLocalUser),
 		authmod.Func[*user.AnswerRequestAction](mod.isLocalNode),
 		authmod.ByRole[*user.SwarmManagerRole, *user.ApproveContractRequestAction](mod.mayApprove),
+		authmod.Func[*user.ApproveContractRequestAction](mod.mayApproveAppActions),
 		authmod.ByRole[*user.SwarmMemberRole, *user.SeeSwarmAction](),
 		authmod.Func[*user.ManageMnemonicAction](mod.isLocalUser),
 
@@ -121,6 +122,17 @@ func (mod *Module) isLocalNode(ctx *astral.Context, a authapi.Authorizable) bool
 // why: only the user makes a manager.
 func (mod *Module) managerMayAdopt(_ *astral.Context, a *user.AdoptNodeAction) bool {
 	return !slices.Contains(a.Powers, astral.String8(user.SwarmManagerRole{}.ObjectType()))
+}
+
+// mayApproveAppActions passes a swarm trusted member, the filer too, for a request for actions that apps own.
+//
+// why the filer: its approval lends it nothing, since the external authority of the action answers for it.
+// why no ByRole row: the role is a chain root, so a contract could then lend the approval.
+func (mod *Module) mayApproveAppActions(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
+	obj, _ := mod.swarmState.Get(a.RequestID)
+	r, ok := obj.(*user.SignedContractRequest)
+	return ok && !r.IsNil() && mod.IsSwarmMember(r.FiledBy) && authmod.AreAppActions(r.Permits) &&
+		mod.Auth.Authorize(ctx, &user.SwarmTrustedMemberRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(a.Actor())}})
 }
 
 func (mod *Module) mayApprove(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {

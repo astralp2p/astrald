@@ -7,6 +7,7 @@ import (
 	"github.com/astralp2p/astral-go/api/auth"
 	userapi "github.com/astralp2p/astral-go/api/user"
 	"github.com/astralp2p/astral-go/astral"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 	usermod "github.com/astralp2p/astrald/mod/user"
 	"github.com/astralp2p/astrald/mod/user/src/swarmstate"
 )
@@ -14,9 +15,10 @@ import (
 // answerContract approves, as this node, an open ContractRequest of a manager
 // filer that this node has not answered.
 // why only a manager filer: the link gives the filer every clause, so another member's request waits for a person.
+// why not for actions that apps own: a person answers each, as for an app registration.
 // Design: https://wiki.satforge.dev/doc/build-an-apps-permit-chain-through-its-hosting-node-ce6E8r8Xqj
 func (mod *Module) answerContract(ctx *astral.Context, v usermod.SwarmView, req *userapi.SignedContractRequest) ([]astral.Object, error) {
-	if req.IsNil() || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) ||
+	if req.IsNil() || authmod.AreAppActions(req.Permits) || !time.Now().Before(req.Timeout.Time()) || v.Expelled(req.FiledBy) ||
 		!mod.Auth.Authorize(ctx, &userapi.SwarmManagerRole{RoleCheck: auth.RoleCheck{Check: auth.NewCheck(req.FiledBy)}}) {
 		return nil, nil
 	}

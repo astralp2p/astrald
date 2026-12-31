@@ -41,7 +41,7 @@ func (mod *Module) mintApp(ctx *astral.Context, v usermod.SwarmView, req *apphos
 	if err != nil {
 		return nil, err
 	}
-	if hasResult(v, id, self) || !mod.approved(ctx, v, id) {
+	if hasResult(v, id, self) || !mod.approved(ctx, v, id, approveRegistration) {
 		return nil, nil
 	}
 
@@ -77,15 +77,19 @@ func (mod *Module) mint(ctx *astral.Context, id, icon *astral.ObjectID) (*auth.S
 }
 
 // approved reports whether v holds an Approval of the request id whose issuer
-// is not expelled and may approve the request now.
+// is not expelled and may take action, which approves the request, now.
 //
 // why the view as well as the ban veto of auth: an entry whose actor the set
 // expels is not acted on, and the set is what the reactor reads.
-func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID) bool {
+func (mod *Module) approved(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID, action func(*astral.Identity, *astral.ObjectID) auth.Authorizable) bool {
 	return holds(v, func(a *userapi.SignedApproval) bool {
 		return !a.IsNil() && a.RequestID != nil && a.RequestID.IsEqual(id) && !v.Expelled(a.Issuer) &&
-			mod.Auth.Authorize(ctx, &apphost.ApproveAppRegistrationAction{Check: auth.NewCheck(a.Issuer), RequestID: id})
+			mod.Auth.Authorize(ctx, action(a.Issuer, id))
 	})
+}
+
+func approveRegistration(issuer *astral.Identity, id *astral.ObjectID) auth.Authorizable {
+	return &apphost.ApproveAppRegistrationAction{Check: auth.NewCheck(issuer), RequestID: id}
 }
 
 // hasResult reports whether v holds the result of the request id: a contract
