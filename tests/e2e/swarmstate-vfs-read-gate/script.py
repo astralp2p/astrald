@@ -24,13 +24,11 @@ of a path is node1's rule and not an absent file.
 import asyncio
 
 import astral
-from astral.errors import AstralError, QueryRejected
 
 from lib import swarmstate, vfsops
 from lib.sessionio import load, write_facts
 
 KIND = "mod.auth.signed_contract"
-DEADLINE = 15
 
 
 async def claim_and_link(n1: dict, s: dict) -> None:
@@ -59,22 +57,6 @@ async def membership_of(u, subject: str, issuer: str) -> tuple[str, dict]:
     return found[0]
 
 
-async def op_read(c, entry: str, **kw) -> dict:
-    """`user.read_swarm_state_entry` as an outcome: `doc` is the entry it
-    answered."""
-    try:
-        doc = await asyncio.wait_for(swarmstate.entry(c, entry, **kw), DEADLINE)
-    except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
-        rejected = isinstance(e, QueryRejected) and e.code == 1
-        return {"outcome": "rejected" if rejected else "error",
-                "detail": f"{type(e).__name__}: {e}"[:300]}
-    if doc["Type"] == "error_message":
-        text = str(doc["Object"])
-        return {"outcome": "refused" if text == vfsops.NOT_PERMITTED else "error",
-                "detail": text}
-    return {"outcome": "allowed", "doc": doc}
-
-
 async def probes(c, n1: str, entry: str, **kw) -> dict:
     """The six reads of node1's SwarmState by the caller `c` holds."""
     files = {"name": swarmstate.VFS, **kw}
@@ -85,7 +67,7 @@ async def probes(c, n1: str, entry: str, **kw) -> dict:
         "read_entry": await vfsops.read(c, n1, path, **files),
         "stat_entry": await vfsops.stat(c, n1, path, **files),
         "ls_default": await vfsops.ls(c, n1, "/", **kw),
-        "op_entry": await op_read(c, entry, **kw),
+        "op_entry": await swarmstate.read_entry(c, entry, **kw),
     }
 
 

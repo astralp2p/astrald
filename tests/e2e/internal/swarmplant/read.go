@@ -11,14 +11,16 @@ import (
 )
 
 // Set returns the entries the set of n holds, by entry ID, as n answers its
-// swarm state follow and vfs.read. n answers a caller of the swarm alone.
+// swarm state follow and vfs.read. The caller must be one that n lets read its
+// VFS swarmstate, such as the node itself or the User.
 func (n *Node) Set(ctx *astral.Context) (map[string]astral.Object, error) {
 	return ReadSet(ctx, n.Client)
 }
 
 // ReadSet returns the entries the set of the node c reaches holds, by entry
 // ID: the refs its follow lists, each read with vfs.read of its path as the
-// caller of c. An entry the node lists and does not serve is left out.
+// caller of c. An entry the node lists and does not serve is left out, so the
+// set is empty for a caller that may not read the VFS swarmstate.
 func ReadSet(ctx *astral.Context, c *astrald.Client) (map[string]astral.Object, error) {
 	refs, err := listSet(ctx, c)
 	if err != nil {

@@ -1,6 +1,8 @@
 """lib/swarmstate: the queries the reader sends, and what it answers."""
 import unittest
 
+from astral.errors import QueryRejected
+
 from lib import jsonops, swarmstate
 from selftest.fakes import FakeClient, envelope, listing
 
@@ -86,6 +88,28 @@ class TestEntry(unittest.IsolatedAsyncioTestCase):
         c = answering({"user.read_swarm_state_entry?id=x&out=json": []})
         with self.assertRaises(jsonops.OpError):
             await swarmstate.entry(c, "x")
+
+
+class TestReadEntry(unittest.IsolatedAsyncioTestCase):
+    READ = "user.read_swarm_state_entry?id=x&out=json"
+
+    async def test_an_entry_is_allowed_with_its_envelope(self):
+        ban = envelope(swarmstate.EXPULSION, {"Expulsion": BAN, "IssuerSig": "sig"})
+        self.assertEqual(await swarmstate.read_entry(answering({self.READ: [ban]}), "x"),
+                         {"outcome": "allowed", "doc": ban})
+
+    async def test_not_permitted_is_refused_and_another_error_is_an_error(self):
+        for text, outcome in (("not permitted", "refused"),
+                              ("swarm state entry not found", "error")):
+            c = answering({self.READ: [envelope("error_message", text)]})
+            self.assertEqual(await swarmstate.read_entry(c, "x"),
+                             {"outcome": outcome, "detail": text})
+
+    async def test_a_rejected_query_reads_as_one(self):
+        def reply(qs):
+            raise QueryRejected(1)
+        got = await swarmstate.read_entry(FakeClient(reply), "x")
+        self.assertEqual(got["outcome"], "rejected")
 
 
 class TestFiledExpelRequests(unittest.IsolatedAsyncioTestCase):

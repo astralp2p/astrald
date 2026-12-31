@@ -14,9 +14,12 @@ form (lib/jsonops.py) reads whatever the node writes, so an expulsion is the
 `Expulsion` of its signed entry: `["Issuer"]`, `["Subject"]`,
 `["ExpelledAt"]`, `["RequestID"]`.
 """
+import asyncio
 from urllib.parse import urlencode
 
-from lib import jsonops
+from astral.errors import AstralError
+
+from lib import jsonops, vfsops
 
 # the VFS of a node that holds its SwarmState, one file `/<kind>/<entry ID>` each
 VFS = "swarmstate"
@@ -52,6 +55,16 @@ async def entry(client, id_: str, **kw) -> dict:
     if not docs:
         raise jsonops.OpError(f"{qs}: the op answered nothing")
     return docs[0]
+
+
+async def read_entry(client, id_: str, **kw) -> dict:
+    """`entry` as an outcome of lib/vfsops.py, for a driver that records a
+    refusal: `doc` is the envelope of the entry an allowed read answered."""
+    try:
+        doc = await asyncio.wait_for(entry(client, id_, **kw), vfsops.DEADLINE)
+    except (AstralError, ConnectionError, asyncio.TimeoutError) as e:
+        return vfsops.failed(e)
+    return vfsops.answer([doc]) or {"outcome": "allowed", "doc": doc}
 
 
 async def expulsions(client) -> dict:
