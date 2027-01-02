@@ -16,8 +16,8 @@ import (
 // approve it and stores the user's key. Auth decides whether the signer may: a
 // refusal writes nothing.
 //
-// why the user too: no node approves a request it filed, so in a one-node
-// swarm only the user's key approves.
+// why the user too: no node approves a request it filed, unless it asks for
+// actions that apps own, so in a one-node swarm only the user's key approves.
 // why a contract that names the request ends the rule, and not an Approval: a
 // restart may cut an answer after its Approval, and AnswerAs returns the
 // stored entries with the missing one.

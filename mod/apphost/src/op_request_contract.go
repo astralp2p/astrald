@@ -14,6 +14,7 @@ import (
 	"github.com/astralp2p/astral-go/astral/channel"
 	"github.com/astralp2p/astral-go/lib/routing"
 	"github.com/astralp2p/astrald/mod/apphost"
+	authmod "github.com/astralp2p/astrald/mod/auth"
 )
 
 // ErrNoClauses answers an apphost.request_contract that asks for no clause.
@@ -61,6 +62,9 @@ type opRequestContractArgs struct {
 // of the request, each answer to it as it arrives, and its result: the one
 // link from this node to the app that names the request.
 //
+// The link for actions that apps own alone has no parent link: this node issues
+// it on an approval alone (linkApp).
+//
 // note: the live link is read from the auth index; the walk decides at use
 // what it authorizes.
 func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.IncomingQuery, args opRequestContractArgs) error {
@@ -102,10 +106,8 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	if len(asked) == 0 {
 		return ch.Send(astral.Err(ErrNoClauses))
 	}
-	for _, c := range asked {
-		if err := authapi.ValidateClause(c, true); err != nil {
-			return ch.Send(astral.Err(err))
-		}
+	if err := authmod.ValidateRequested(asked); err != nil {
+		return ch.Send(astral.Err(err))
 	}
 
 	self := mod.node.Identity()
@@ -114,9 +116,9 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	if err != nil {
 		mod.log.Errorv(1, "error finding the contracts of %v: %v", app, err)
 	}
-	manager := mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(self)}})
+	alone := authmod.AreAppActions(asked) || mod.Auth.Authorize(ctx, &user.SwarmManagerRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(self)}})
 	var parents []*authapi.SignedContract
-	if !manager && len(links) > 0 {
+	if !alone && len(links) > 0 {
 		if parents, err = mod.Auth.SignedContracts().WithSubject(self).Find(local); err != nil {
 			mod.log.Errorv(1, "error finding the contracts of %v: %v", self, err)
 		}
@@ -126,7 +128,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 			continue
 		}
 		// why the parent's issuer: an app whose approver was expelled or lapsed files a fresh request.
-		if manager || slices.ContainsFunc(parents, func(p *authapi.SignedContract) bool {
+		if alone || slices.ContainsFunc(parents, func(p *authapi.SignedContract) bool {
 			return p.RequestID != nil && p.RequestID.IsEqual(link.RequestID) && !p.Issuer.IsEqual(self) &&
 				(p.Issuer.IsEqual(mod.User.Identity()) || mod.User.IsSwarmMember(p.Issuer))
 		}) {

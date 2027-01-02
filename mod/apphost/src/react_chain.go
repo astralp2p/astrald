@@ -21,6 +21,11 @@ import (
 // expires at authmod.ClauseExpiry of the request, bound by the host link. The
 // app link is the request's result.
 //
+// An action that an app owns is in no host link: the external authority of the
+// action answers for this node, so no approver lends it. The app link carries
+// it beside the clauses of the host link. A request for such actions alone needs
+// no host link, and an Approval that auth allows takes its place (grantOf).
+//
 // why this node signs as the app too: it holds the key of every app it hosts,
 // so it signs both sides and adds the link with no proposal (the decided
 // default of the chain ticket).
@@ -29,7 +34,7 @@ import (
 // check the link of a member that may not approve would take the one app link
 // of the request.
 // why the clauses of the host link: the app link passes on what its parent
-// carries and nothing the request asks beyond it.
+// carries, and of the rest of the request only the actions that apps own.
 // why one app link per request, and not per host link: two approvers may
 // each link this node for one request, and the stored app link ends the rule,
 // across restarts too.
@@ -56,22 +61,48 @@ func (mod *Module) linkApp(ctx *astral.Context, v usermod.SwarmView, req *userap
 	if hasAppLink(v, id, self, req.Identity) || !mod.holdsKey(req.Identity) {
 		return nil, nil
 	}
-	parent := mod.hostLink(ctx, v, id)
-	if parent == nil {
+	clauses, until := mod.grantOf(ctx, v, id, req.Permits)
+	if len(clauses) == 0 {
 		return nil, nil
 	}
 
 	link := &authapi.SignedContract{Contract: &authapi.Contract{
 		Issuer:    self,
 		Subject:   req.Identity,
-		Clauses:   undelegable(parent.Clauses),
-		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, parent.ExpiresAt),
+		Clauses:   undelegable(clauses),
+		ExpiresAt: authmod.ClauseExpiry(req.ContractRequest, until),
 		RequestID: id,
 	}}
 	if err = mod.Auth.SignContract(ctx, link); err != nil {
 		return nil, fmt.Errorf("sign the app link of request %v: %w", id, err)
 	}
 	return []astral.Object{link}, nil
+}
+
+// grantOf returns the clauses of the app link of the request id, which asks
+// for asked, and the expiry of its host link, zero when it needs none. It
+// returns no clause while the request is not approved.
+//
+// why no clause while a type is unknown: the app link is the one result of the
+// request, so it would leave out for good an action whose app registers it
+// later.
+func (mod *Module) grantOf(ctx *astral.Context, v usermod.SwarmView, id *astral.ObjectID, asked []*authapi.Clause) ([]*authapi.Clause, astral.Time) {
+	if authmod.ValidateRequested(asked) != nil {
+		return nil, astral.Time{}
+	}
+	owned, others := authmod.SplitAppActions(asked)
+	if len(others) == 0 {
+		if !mod.approved(ctx, v, id, approveContract) {
+			return nil, astral.Time{}
+		}
+		return owned, astral.Time{}
+	}
+	parent := mod.hostLink(ctx, v, id)
+	if parent == nil {
+		return nil, astral.Time{}
+	}
+	_, lent := authmod.SplitAppActions(parent.Clauses)
+	return append(lent, owned...), parent.ExpiresAt
 }
 
 // hasAppLink reports whether v holds the app link of the request id: a
@@ -95,12 +126,16 @@ func (mod *Module) hostLink(ctx *astral.Context, v usermod.SwarmView, id *astral
 		if sc.IsNil() || sc.RequestID == nil || !sc.RequestID.IsEqual(id) || !sc.Subject.IsEqual(self) || v.Expelled(sc.Issuer) {
 			return false
 		}
-		if mod.Auth.Authorize(ctx, &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(sc.Issuer), RequestID: id}) {
+		if mod.Auth.Authorize(ctx, approveContract(sc.Issuer, id)) {
 			found = sc
 		}
 		return found != nil
 	})
 	return found
+}
+
+func approveContract(issuer *astral.Identity, id *astral.ObjectID) authapi.Authorizable {
+	return &userapi.ApproveContractRequestAction{Check: authapi.NewCheck(issuer), RequestID: id}
 }
 
 // isSwarmUser reports whether id is the user that claimed this node.
