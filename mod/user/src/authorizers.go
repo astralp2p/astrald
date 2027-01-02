@@ -124,7 +124,7 @@ func (mod *Module) managerMayAdopt(_ *astral.Context, a *user.AdoptNodeAction) b
 	return !slices.Contains(a.Powers, astral.String8(user.SwarmManagerRole{}.ObjectType()))
 }
 
-// mayApproveAppActions passes a swarm trusted member, the filer too, for a request for actions that apps own.
+// mayApproveAppActions passes a swarm trusted member, the filer too, for a request for actions that apps own alone.
 //
 // why the filer: its approval lends it nothing, since the external authority of the action answers for it.
 // why no ByRole row: the role is a chain root, so a contract could then lend the approval.
@@ -135,15 +135,21 @@ func (mod *Module) mayApproveAppActions(ctx *astral.Context, a *user.ApproveCont
 		mod.Auth.Authorize(ctx, &user.SwarmTrustedMemberRole{RoleCheck: authapi.RoleCheck{Check: authapi.NewCheck(a.Actor())}})
 }
 
+// mayApprove passes an actor that did not file the request and roots each of its clauses, but for the actions that apps
+// own, which the actor does not lend. A request for those alone is for mayApproveAppActions.
 func (mod *Module) mayApprove(ctx *astral.Context, a *user.ApproveContractRequestAction) bool {
 	obj, _ := mod.swarmState.Get(a.RequestID)
 	r, ok := obj.(*user.SignedContractRequest)
 	if !ok || r.IsNil() || r.FiledBy.IsEqual(a.Actor()) || !mod.IsSwarmMember(r.FiledBy) {
 		return false
 	}
-	for _, p := range r.Permits {
+	_, lent := authmod.SplitAppActions(r.Permits)
+	if len(lent) == 0 || authmod.ValidateRequested(r.Permits) != nil {
+		return false
+	}
+	for _, p := range lent {
 		action, ok := astral.New(string(p.Type)).(authapi.Authorizable)
-		if !ok || authapi.ValidateClause(p, true) != nil {
+		if !ok {
 			return false
 		}
 		action.SetActor(a.Actor())

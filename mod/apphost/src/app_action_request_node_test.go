@@ -328,8 +328,111 @@ func TestContractAutoApproveAnswersForAnActionOfAnApp(t *testing.T) {
 	}
 }
 
-// TestARequestAsksForOneKindOfAction: a call for actions of an app and of the node files nothing.
-func TestARequestAsksForOneKindOfAction(t *testing.T) {
+// readAndWikiData is a request for an action of the node and an action of an app.
+func readAndWikiData() []*authapi.Clause {
+	return []*authapi.Clause{{Type: wikiData}, {Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}}
+}
+
+// requireBothGranted fails unless link is the one contract from n to app that carries readAndWikiData undelegable, n
+// holds a host link by approver with the read alone, and app may take both actions on n.
+func requireBothGranted(t *testing.T, n *nodetest.Node, app *astral.Identity, link *authapi.SignedContract, approver *astral.Identity) {
+	t.Helper()
+	read := astral.String8(objectsapi.ReadObjectAction{}.ObjectType())
+	if !link.Issuer.IsEqual(n.Identity()) || !link.Subject.IsEqual(app) || len(link.Clauses) != 2 ||
+		link.Clauses[0].Type != read || link.Clauses[1].Type != wikiData || link.Clauses[0].Delegation+link.Clauses[1].Delegation != 0 {
+		t.Fatalf("answered %v; want one undelegable contract from the host to the app with both actions", link)
+	}
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	p := proposalFor(t, ctx, n, link.RequestID)
+	if p == nil || !p.Contract.Issuer.IsEqual(approver) || !p.Contract.Subject.IsEqual(n.Identity()) ||
+		len(p.Contract.Clauses) != 1 || p.Contract.Clauses[0].Type != read {
+		t.Fatalf("the set holds the proposal %v; want a link from the approver to the host with the read alone", p)
+	}
+	if link.ExpiresAt.Time().After(p.Contract.ExpiresAt.Time()) {
+		t.Errorf("the contract to the app ends %v, after the host link, which ends %v", link.ExpiresAt, p.Contract.ExpiresAt)
+	}
+	authority := n.Modules().Find(authmod.ModuleName).(authmod.Module)
+	if !authority.Authorize(ctx, &objectsapi.ReadObjectAction{Check: authapi.NewCheck(app), ObjectID: &astral.ObjectID{Size: 1}}) {
+		t.Error("the app is refused the read")
+	}
+	if !mayTakeWikiData(t, n, app) {
+		t.Error("the app is refused the action of the wiki")
+	}
+}
+
+// TestTheUserApprovesAMixedRequest: the host may not approve its own request that asks for an action of the node too.
+// The user approves it, and the app gets one contract, which a second call answers.
+func TestTheUserApprovesAMixedRequest(t *testing.T) {
+	registerWikiData(t)
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
+	userID := n.Bootstrap("").Identity
+	client := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
+	assignWiki(t, n, func(q wikiQuestion) bool { return q.Actor == n.Identity().String() })
+
+	request := ask(t, n, client, readAndWikiData()...)
+	if err := answer(n, request.id, true, "node"); err == nil || !strings.Contains(err.Error(), "no power") {
+		t.Fatalf("the approval of the host answered %v; want no power", err)
+	}
+	request.staysOpen(t, "the host was refused")
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	if _, err := n.User(userID).AnswerRequest(ctx, request.id, true, "user"); err != nil {
+		t.Fatalf("the approval of the user: %v", err)
+	}
+
+	link := request.wait(t)
+	requireBothGranted(t, n, client, link, userID)
+	again, err := apphostclient.New(n.Identity(), core.NewClientAs(n.Node, client)).RequestContract(ctx, readAndWikiData(),
+		func(obj astral.Object) { t.Errorf("a second call sent %v; want the contract alone", obj) })
+	if err != nil || !mustResolve(t, again).IsEqual(mustResolve(t, link)) {
+		t.Errorf("a second call answered %v, %v; want the same contract", again, err)
+	}
+}
+
+// TestAManagerApprovesAMixedRequest: node2 is a trusted member, which approves actions of apps alone, so a mixed request
+// of its app waits for node1, a manager.
+func TestAManagerApprovesAMixedRequest(t *testing.T) {
+	registerWikiData(t)
+	node1 := nodetest.Run(t, nodetest.Config{"user": "", "apphost": ""})
+	node2 := adopted(t, node1, node1.Bootstrap("").Identity, "manage_user_data")
+	app := registerOn(t, node2, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
+	assignWiki(t, node2, func(q wikiQuestion) bool { return q.Actor == node2.Identity().String() })
+
+	request := ask(t, node2, app, readAndWikiData()...)
+	if err := answer(node2, request.id, true, "node"); err == nil || !strings.Contains(err.Error(), "no power") {
+		t.Fatalf("the approval of a trusted member answered %v; want no power", err)
+	}
+	nodetest.WaitFor(t, "node1 learns the request", func() bool {
+		_, ok := userOf(node1).SwarmGet(request.id)
+		return ok
+	})
+	if err := answer(node1, request.id, true, "node"); err != nil {
+		t.Fatalf("the approval of a manager: %v", err)
+	}
+	link := request.wait(t)
+	requireBothGranted(t, node2, app, link, node1.Identity())
+	// why: a sync still running when the test ends can reach the nodes of the next test.
+	nodetest.WaitFor(t, "node1 learns the contract", func() bool {
+		_, ok := userOf(node1).SwarmGet(mustResolve(t, link))
+		return ok
+	})
+}
+
+// TestContractAutoApproveAnswersAMixedRequest: the user's key approves, since the host may not.
+func TestContractAutoApproveAnswersAMixedRequest(t *testing.T) {
+	registerWikiData(t)
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": autoApproveBoth})
+	userID := n.Bootstrap("").Identity
+	client := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
+	assignWiki(t, n, func(q wikiQuestion) bool { return q.Actor == n.Identity().String() })
+
+	link, _ := requestWithNoAnswer(t, n, client, readAndWikiData())
+	requireBothGranted(t, n, client, link, userID)
+}
+
+// TestAMixedRequestRefusesARole: an action of an app beside a role files nothing.
+func TestAMixedRequestRefusesARole(t *testing.T) {
 	registerWikiData(t)
 	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": "register_auto_approve: true\n"})
 	n.Bootstrap("")
@@ -337,12 +440,10 @@ func TestARequestAsksForOneKindOfAction(t *testing.T) {
 	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
 	defer cancel()
 
-	readObject := &authapi.Clause{Type: astral.String8(objectsapi.ReadObjectAction{}.ObjectType())}
-	for _, mixed := range [][]*authapi.Clause{{readObject, {Type: wikiData}}, {{Type: wikiData}, readObject}} {
-		_, err := apphostclient.New(n.Identity(), core.NewClientAs(n.Node, client)).RequestContract(ctx, mixed,
-			func(obj astral.Object) { t.Errorf("a mixed call sent %v", obj) })
-		if err == nil || !strings.Contains(err.Error(), "separate requests") {
-			t.Errorf("a mixed call answered %v; want a refusal", err)
-		}
+	role := &authapi.Clause{Type: astral.String8(userapi.SwarmMemberRole{}.ObjectType())}
+	_, err := apphostclient.New(n.Identity(), core.NewClientAs(n.Node, client)).RequestContract(ctx,
+		[]*authapi.Clause{{Type: wikiData}, role}, func(obj astral.Object) { t.Errorf("the call sent %v", obj) })
+	if err == nil || !strings.Contains(err.Error(), "not requestable") {
+		t.Errorf("answered %v; want a refusal of the role", err)
 	}
 }

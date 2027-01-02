@@ -24,10 +24,6 @@ var ErrNoClauses = errors.New("no permits asked")
 // it has no swarm to file the request in.
 var ErrNoUser = errors.New("this node has no user")
 
-// ErrMixedClauses answers an apphost.request_contract that asks for actions of
-// apps and for actions of the node at once.
-var ErrMixedClauses = errors.New("actions of apps and actions of the node need separate requests")
-
 // ErrTooManyOpenRequests answers an apphost.request_contract that would file
 // a contract request while the calling app, or this node, holds as many
 // requests whose Timeout has not passed as it may.
@@ -66,8 +62,8 @@ type opRequestContractArgs struct {
 // of the request, each answer to it as it arrives, and its result: the one
 // link from this node to the app that names the request.
 //
-// The link for actions that apps own has no parent link: this node issues it on
-// an approval alone (linkApp).
+// The link for actions that apps own alone has no parent link: this node issues
+// it on an approval alone (linkApp).
 //
 // note: the live link is read from the auth index; the walk decides at use
 // what it authorizes.
@@ -110,7 +106,7 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 	if len(asked) == 0 {
 		return ch.Send(astral.Err(ErrNoClauses))
 	}
-	if err := checkAsked(asked); err != nil {
+	if err := authmod.ValidateRequested(asked); err != nil {
 		return ch.Send(astral.Err(err))
 	}
 
@@ -157,22 +153,6 @@ func (mod *Module) OpRequestContract(ctx *astral.Context, query *routing.Incomin
 		return ch.Send(astral.Err(err))
 	}
 	return ch.Send(res)
-}
-
-// checkAsked refuses a clause no request may ask for, and a request for actions of apps and of the node at once.
-//
-// why no mix: a different contract answers each, and one request has one result.
-func checkAsked(clauses []*authapi.Clause) error {
-	owned := authmod.IsAppAction(clauses[0])
-	for _, c := range clauses {
-		if authmod.IsAppAction(c) != owned {
-			return ErrMixedClauses
-		}
-		if err := authapi.ValidateClause(c, !owned); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // undelegable returns a copy of each clause with Delegation zero.
