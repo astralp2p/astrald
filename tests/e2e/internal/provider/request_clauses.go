@@ -43,6 +43,10 @@ func RequestClauses(ctx *astral.Context, app, answerer *astrald.Client, clauses 
 //     node1 for an app on a Member host: node1 links the host and the host
 //     links its app.
 //
+// A node with contract_auto_approve on in its apphost.yaml answers with no
+// user.answer_request, so a test that turns it on calls
+// apphost.request_contract alone. The harness leaves it off.
+//
 // An answer as "node" on a Member or Trusted node, or on the host that filed
 // the request, is refused "no power". A clause for an action that is not
 // grantable (auth.ValidateClause in astral-go), StoreObject among them, is

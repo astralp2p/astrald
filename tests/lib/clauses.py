@@ -14,7 +14,11 @@ Who answers (astrald `mod/user/src/answer_contract.go`):
   answers this way too, such as node1 in a one-node world.
 - With `as_="node"`, a Privileged node that did not file the request, such as
   node1 for an app on a Member host: node1 links the host and the host links
-  its app. No node answers a contract request without this call.
+  its app.
+
+A node with `contract_auto_approve` on in its `apphost.yaml` answers with no
+call, as itself or as the User. The harness leaves it off (lib/nodeconfig.py).
+A test that turns it on calls `request_contract` alone, and not `grant`.
 
 An answer `as=node` on a Member or Trusted node, or on the host that filed the
 request, is refused `no power`. A clause for a role, or for an action that is

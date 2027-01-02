@@ -15,6 +15,7 @@ func (mod *Module) LoadDependencies(ctx *astral.Context) (err error) {
 	core.Inject(mod.node, &mod.OptionalDeps)
 	if mod.User != nil {
 		mod.User.AddSwarmReactor("auto_answer", user.ReactOn(mod.autoAnswer))
+		mod.User.AddSwarmReactor("auto_approve_contract", user.ReactOn(mod.autoApproveContract))
 		mod.User.AddSwarmReactor("mint_app", user.ReactOn(mod.mintApp))
 		mod.User.AddSwarmReactor("link_app", user.ReactOn(mod.linkApp))
 	}
