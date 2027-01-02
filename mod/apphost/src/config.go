@@ -25,6 +25,13 @@ type Config struct {
 	// why off by default: a token-less local caller reaches apphost.register,
 	// so a host that approves itself turns any local process into an app.
 	RegisterAutoApprove bool `yaml:"register_auto_approve,omitempty"`
+
+	// ContractAutoApprove lets this node approve the contract requests of every
+	// member with no user.answer_request: as itself, or as the user when it
+	// stores the user's key. Off, each request waits for an answer.
+	// why off by default: on, an app of any member gets every clause this node
+	// or the user may approve, and no person sees the request. It is for tests.
+	ContractAutoApprove bool `yaml:"contract_auto_approve,omitempty"`
 }
 
 // Gate lists the ops a session may call, IPC, WebSocket and HTTP alike. An

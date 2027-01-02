@@ -297,6 +297,37 @@ func TestAPlainMemberApprovesNoActionOfAnApp(t *testing.T) {
 	}
 }
 
+// TestContractAutoApproveAnswersForAnActionOfAnApp: with contract_auto_approve on, a manager node approves the request
+// of client as itself, with no user.answer_request and no proposal, and client holds the action.
+func TestContractAutoApproveAnswersForAnActionOfAnApp(t *testing.T) {
+	registerWikiData(t)
+	n := nodetest.Run(t, nodetest.Config{"user": "", "apphost": autoApproveBoth})
+	n.Bootstrap("")
+	client := registerOn(t, n, "k7m2q5x9r3v4n8p1w6c0h2j5t9").Identity
+	assignWiki(t, n, func(q wikiQuestion) bool { return q.Actor == n.Identity().String() })
+
+	_, id := requestWithNoAnswer(t, n, client, []*authapi.Clause{{Type: wikiData}})
+
+	ctx, cancel := astral.NewContext(nil).WithTimeout(nodetest.Timeout)
+	defer cancel()
+	if p := proposalFor(t, ctx, n, id); p != nil {
+		t.Errorf("the set holds the proposal %v; want an approval alone", p)
+	}
+	var approvers []*astral.Identity
+	err := userOf(n).SwarmEach(ctx, func(_ *astral.ObjectID, obj astral.Object) bool {
+		if a, ok := obj.(*userapi.SignedApproval); ok && a.RequestID.IsEqual(id) {
+			approvers = append(approvers, a.Issuer)
+		}
+		return true
+	})
+	if err != nil || len(approvers) != 1 || !approvers[0].IsEqual(n.Identity()) {
+		t.Errorf("approved by %v, %v; want the node alone", approvers, err)
+	}
+	if !mayTakeWikiData(t, n, client) {
+		t.Error("client is refused with the contract")
+	}
+}
+
 // TestARequestAsksForOneKindOfAction: a call for actions of an app and of the node files nothing.
 func TestARequestAsksForOneKindOfAction(t *testing.T) {
 	registerWikiData(t)

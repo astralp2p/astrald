@@ -41,6 +41,11 @@ E2E_GATE = {"tokenless": ["apphost.register", "user.info",
 # subject is the approval turns it off in its own test.toml, for a host node
 # no other test names, so the off never reaches a shared world (lib/plan.py,
 # rule 10).
+# why contract_auto_approve stays off: some tests need a contract request that
+# waits. A test that needs an app's clauses and not their approval turns it on
+# in its own test.toml, for the node that answers:
+# [config.<node>.apphost] contract_auto_approve = true. That node must be one no
+# other test names, so the on never reaches a shared world.
 E2E_AUTO_APPROVE = True
 # why empty: the user module takes no admission policy; a join runs over
 # SwarmState.

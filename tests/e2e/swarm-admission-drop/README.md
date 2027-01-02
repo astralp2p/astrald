@@ -37,7 +37,8 @@ else.
 | each approver's Approval, proposal and issuer signature, and the filer's signature on its link | the approver, the filer | a member | kept |
 | a Decline of the request by a fourth key | that key | none | dropped |
 
-No node answers a contract request on its own, and the set holds only what the scene plants. The read is a grantable action,
+With `contract_auto_approve` off, as here, no node answers a contract request on
+its own, and the set holds only what the scene plants. The read is a grantable action,
 so the approvers' links pass it one hop and every set admits them.
 
 ## What each half shows
